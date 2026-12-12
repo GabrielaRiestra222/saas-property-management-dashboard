@@ -1,150 +1,209 @@
-import { useState } from "react";
-import { ExternalLink, RefreshCw } from "lucide-react";
+import { useMemo, useState } from "react";
+import { AlertTriangle, CalendarSync, Check, Copy, ExternalLink, Link2, RefreshCw } from "lucide-react";
+import { toast } from "sonner";
 
 import { Button } from "@/app/components/ui/button";
 import { Input } from "@/app/components/ui/input";
 import PageHeader from "@/components/ui/PageHeader";
 import { formatDate } from "@/lib/formatters";
 import { useChannelConnections, useCreateChannelConnection, useSyncIcal } from "@/lib/hooks/useIntegrations";
-import { useBookings } from "@/lib/hooks/useBookings";
 import { useProperties } from "@/lib/hooks/useProperties";
 
-const channels = [
-  { name: "Airbnb", status: "Pendiente de conectar", color: "bg-slate-100 text-slate-700" },
-  { name: "Booking.com", status: "Pendiente de conectar", color: "bg-slate-100 text-slate-700" },
-  { name: "Vrbo", status: "Pendiente de conectar", color: "bg-slate-100 text-slate-700" },
-  { name: "Expedia", status: "Pendiente de conectar", color: "bg-slate-100 text-slate-700" },
-  { name: "Web directa", status: "Con catálogo local", color: "bg-[var(--success-bg)] text-[var(--success)]" },
-];
+const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? "http://127.0.0.1:8000/api").replace(/\/$/, "");
+const WEB_URL = "https://apartments-landing.vercel.app";
+
+const CHANNELS = [
+  { value: "AIRBNB", label: "Airbnb", help: "Airbnb → Calendario → Disponibilidad → Conectar calendarios → Exportar calendario" },
+  { value: "BOOKING", label: "Booking.com", help: "Extranet → Tarifas y disponibilidad → Sincronizar calendarios → Exportar" },
+  { value: "VRBO", label: "Vrbo", help: "Calendario → Importar/Exportar → Exportar calendario" },
+  { value: "ICAL", label: "Otro calendario (iCal)", help: "Cualquier enlace que termine en .ics" },
+] as const;
+
+const channelLabel = (value: string) => CHANNELS.find((channel) => channel.value === value)?.label ?? value;
+const exportUrl = (propertyId: number, channel: string) => `${API_BASE}/properties/${propertyId}/ical/?canal=${channel}`;
+
+function CopyButton({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <Button
+      size="sm"
+      variant="outline"
+      onClick={async () => {
+        await navigator.clipboard.writeText(text);
+        setCopied(true);
+        toast.success("Enlace copiado");
+        window.setTimeout(() => setCopied(false), 1800);
+      }}
+    >
+      {copied ? <Check className="mr-1.5 size-3.5" /> : <Copy className="mr-1.5 size-3.5" />}
+      {copied ? "Copiado" : "Copiar"}
+    </Button>
+  );
+}
 
 export default function ChannelManagerPage() {
   const propertiesQuery = useProperties();
-  const bookingsQuery = useBookings();
   const connectionsQuery = useChannelConnections();
   const createConnection = useCreateChannelConnection();
   const syncIcal = useSyncIcal();
-  const [newConnection, setNewConnection] = useState({
-    property: "",
-    channel: "ICAL",
-    ical_import_url: "",
-    external_listing_id: "",
-  });
+  const [syncingAll, setSyncingAll] = useState(false);
+  const [form, setForm] = useState({ property: "", channel: "AIRBNB", ical_import_url: "" });
+
   const properties = propertiesQuery.data?.results ?? [];
-  const bookings = bookingsQuery.data?.results ?? [];
   const connections = connectionsQuery.data?.results ?? [];
-  const published = properties.filter((property) => property.is_published);
+  const importable = connections.filter((connection) => connection.ical_import_url);
+  const withErrors = connections.filter((connection) => connection.status === "ERROR");
+
+  const byChannel = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const connection of connections) counts[connection.channel] = (counts[connection.channel] ?? 0) + 1;
+    return counts;
+  }, [connections]);
+
+  const selectedChannel = CHANNELS.find((channel) => channel.value === form.channel) ?? CHANNELS[0];
+  const validUrl = /^https?:\/\/.+/i.test(form.ical_import_url.trim());
+
+  async function syncAll() {
+    setSyncingAll(true);
+    let ok = 0;
+    for (const connection of importable) {
+      try {
+        await syncIcal.mutateAsync(connection.id);
+        ok += 1;
+      } catch {
+        /* el error queda guardado en la conexión */
+      }
+    }
+    setSyncingAll(false);
+    toast.success(`Calendarios sincronizados: ${ok} de ${importable.length}`);
+    void connectionsQuery.refetch();
+  }
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Canales y web"
-        subtitle="Centro de conexión para catálogo público, OTAs y sincronización de disponibilidad."
+        title="Canales y calendarios"
+        subtitle="Une las reservas de Airbnb, Booking.com y la web en un solo calendario para no vender dos veces la misma fecha."
         action={
-          <Button variant="outline" onClick={() => {
-            void propertiesQuery.refetch();
-            void bookingsQuery.refetch();
-            void connectionsQuery.refetch();
-          }}>
-            <RefreshCw className="mr-2 size-4" />
-            Actualizar
+          <Button onClick={syncAll} disabled={!importable.length || syncingAll}>
+            <CalendarSync className={`mr-2 size-4 ${syncingAll ? "animate-spin" : ""}`} />
+            {syncingAll ? "Sincronizando…" : "Sincronizar todo"}
           </Button>
         }
       />
 
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="grid gap-4 md:grid-cols-4">
+        {CHANNELS.slice(0, 3).map((channel) => (
+          <div key={channel.value} className="rounded-xl border border-border bg-card p-5 shadow-sm">
+            <p className="text-sm text-muted-foreground">{channel.label}</p>
+            <p className="mt-2 text-3xl font-semibold">{byChannel[channel.value] ?? 0}</p>
+            <p className="mt-1 text-xs text-muted-foreground">{(byChannel[channel.value] ?? 0) === 1 ? "propiedad conectada" : "propiedades conectadas"}</p>
+          </div>
+        ))}
         <div className="rounded-xl border border-border bg-card p-5 shadow-sm">
-          <p className="text-sm text-muted-foreground">Propiedades publicadas</p>
-          <p className="mt-2 text-3xl font-semibold">{published.length}</p>
-        </div>
-        <div className="rounded-xl border border-border bg-card p-5 shadow-sm">
-          <p className="text-sm text-muted-foreground">Reservas sincronizables</p>
-          <p className="mt-2 text-3xl font-semibold">{bookings.length}</p>
-        </div>
-        <div className="rounded-xl border border-border bg-card p-5 shadow-sm">
-          <p className="text-sm text-muted-foreground">API conectada</p>
-          <p className="mt-2 text-lg font-semibold">127.0.0.1:8000/api</p>
+          <p className="text-sm text-muted-foreground">Web directa</p>
+          <p className="mt-2 text-3xl font-semibold">{properties.filter((property) => property.is_published).length}</p>
+          <a className="mt-1 inline-flex items-center gap-1 text-xs text-primary hover:underline" href={WEB_URL} target="_blank" rel="noreferrer">
+            publicadas · ver web <ExternalLink className="size-3" />
+          </a>
         </div>
       </div>
 
-      <div className="rounded-xl border border-border bg-card p-5 shadow-sm">
-        <div className="mb-4 flex items-center justify-between">
+      {withErrors.length ? (
+        <div className="flex items-start gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
+          <AlertTriangle className="mt-0.5 size-4 shrink-0" />
           <div>
-            <h3 className="font-semibold">Conectores</h3>
-            <p className="text-sm text-muted-foreground">Estado operativo de canales y catálogo.</p>
+            <p className="font-medium">{withErrors.length === 1 ? "Un calendario no se ha podido leer" : `${withErrors.length} calendarios no se han podido leer`}</p>
+            <p className="mt-1">Revisa que el enlace siga activo en el canal. Mientras tanto se usan los últimos datos importados.</p>
           </div>
-          <Button asChild variant="outline">
-            <a href="http://127.0.0.1:5174/" target="_blank" rel="noreferrer">
-              <ExternalLink className="mr-2 size-4" />
-              Abrir catálogo
-            </a>
-          </Button>
         </div>
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-5">
-          {channels.map((channel) => (
-            <div key={channel.name} className="rounded-xl border border-border p-4">
-              <p className="font-medium">{channel.name}</p>
-              <span className={`mt-3 inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${channel.color}`}>
-                {channel.status}
-              </span>
-            </div>
-          ))}
-        </div>
-      </div>
+      ) : null}
 
-      <div className="grid gap-4 xl:grid-cols-[1fr_420px]">
+      <div className="grid gap-4 xl:grid-cols-[1fr_400px]">
         <div className="rounded-xl border border-border bg-card p-5 shadow-sm">
-          <h3 className="font-semibold">Conexiones iCal/API</h3>
+          <h3 className="font-semibold">Calendarios conectados</h3>
+          <p className="mt-1 text-sm text-muted-foreground">Se sincronizan solos cada día y, además, justo antes de cada presupuesto o reserva en la web.</p>
           <div className="mt-4 space-y-3">
-            {connections.map((connection) => (
-              <div key={connection.id} className="flex items-center justify-between gap-4 rounded-lg border border-border p-3">
-                <div>
-                  <p className="font-medium">{connection.property_title} · {connection.channel}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {connection.status} · {connection.last_sync_at ? formatDate(connection.last_sync_at, "dd MMM yyyy, HH:mm") : "Sin sincronizar"}
-                  </p>
+            {connections.map((connection) => {
+              const link = exportUrl(connection.property, connection.channel);
+              return (
+                <div key={connection.id} className="rounded-lg border border-border p-4">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <p className="font-medium">{connection.property_title} · {channelLabel(connection.channel)}</p>
+                      <p className={`mt-0.5 text-xs ${connection.status === "ERROR" ? "text-amber-700" : "text-muted-foreground"}`}>
+                        {connection.status === "ERROR"
+                          ? `Error: ${connection.last_error || "no se pudo leer el calendario"}`
+                          : connection.last_sync_at
+                            ? `Sincronizado ${formatDate(connection.last_sync_at, "dd MMM yyyy, HH:mm")}`
+                            : "Pendiente de la primera sincronización"}
+                      </p>
+                    </div>
+                    {connection.ical_import_url ? (
+                      <Button size="sm" variant="outline" disabled={syncIcal.isPending} onClick={() => syncIcal.mutate(connection.id)}>
+                        <RefreshCw className="mr-1.5 size-3.5" /> Sincronizar
+                      </Button>
+                    ) : null}
+                  </div>
+                  <div className="mt-3 rounded-md bg-muted p-3">
+                    <p className="mb-2 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                      <Link2 className="size-3.5" /> Pega este enlace en {channelLabel(connection.channel)} → «Importar calendario»
+                    </p>
+                    <div className="flex items-center gap-2">
+                      <code className="min-w-0 flex-1 truncate text-xs">{link}</code>
+                      <CopyButton text={link} />
+                    </div>
+                  </div>
                 </div>
-                {connection.channel === "ICAL" ? (
-                  <Button size="sm" variant="outline" onClick={() => syncIcal.mutate(connection.id)}>Sync iCal</Button>
-                ) : null}
-              </div>
-            ))}
-            {!connections.length ? <p className="text-sm text-muted-foreground">Todavía no hay conexiones guardadas.</p> : null}
+              );
+            })}
+            {!connections.length && !connectionsQuery.isLoading ? (
+              <p className="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
+                Aún no hay calendarios. Conecta el primero con el formulario de la derecha.
+              </p>
+            ) : null}
           </div>
         </div>
 
-        <div className="rounded-xl border border-border bg-card p-5 shadow-sm">
-          <h3 className="font-semibold">Añadir iCal</h3>
+        <div className="h-fit rounded-xl border border-border bg-card p-5 shadow-sm">
+          <h3 className="font-semibold">Conectar un calendario</h3>
+          <ol className="mt-3 space-y-1.5 text-sm text-muted-foreground">
+            <li><span className="font-medium text-foreground">1.</span> Copia el enlace de exportación del canal.</li>
+            <li className="pl-4 text-xs">{selectedChannel.help}</li>
+            <li><span className="font-medium text-foreground">2.</span> Pégalo aquí y guarda.</li>
+            <li><span className="font-medium text-foreground">3.</span> Copia el enlace que aparece en la conexión y pégalo en el canal como «Importar calendario».</li>
+          </ol>
           <div className="mt-4 grid gap-3">
-            <select className="h-10 rounded-lg border border-input bg-input-background px-3" value={newConnection.property} onChange={(event) => setNewConnection((current) => ({ ...current, property: event.target.value }))}>
-              <option value="">Propiedad</option>
+            <select className="h-10 rounded-lg border border-input bg-input-background px-3 text-sm" value={form.property} onChange={(event) => setForm((current) => ({ ...current, property: event.target.value }))}>
+              <option value="">Elige la propiedad</option>
               {properties.map((property) => <option key={property.id} value={property.id}>{property.title}</option>)}
             </select>
-            <Input placeholder="URL iCal de Airbnb/Booking/Vrbo" value={newConnection.ical_import_url} onChange={(event) => setNewConnection((current) => ({ ...current, ical_import_url: event.target.value }))} />
-            <Input placeholder="ID externo opcional" value={newConnection.external_listing_id} onChange={(event) => setNewConnection((current) => ({ ...current, external_listing_id: event.target.value }))} />
-            <Button disabled={!newConnection.property || !newConnection.ical_import_url} onClick={() => createConnection.mutate({
-              property: Number(newConnection.property),
-              channel: newConnection.channel,
-              ical_import_url: newConnection.ical_import_url,
-              external_listing_id: newConnection.external_listing_id,
-              status: "CONNECTED",
-            })}>
-              Guardar conexión
+            <select className="h-10 rounded-lg border border-input bg-input-background px-3 text-sm" value={form.channel} onChange={(event) => setForm((current) => ({ ...current, channel: event.target.value }))}>
+              {CHANNELS.map((channel) => <option key={channel.value} value={channel.value}>{channel.label}</option>)}
+            </select>
+            <Input placeholder="https://… .ics" value={form.ical_import_url} onChange={(event) => setForm((current) => ({ ...current, ical_import_url: event.target.value }))} />
+            {form.ical_import_url && !validUrl ? <p className="text-xs text-amber-700">El enlace debe empezar por https://</p> : null}
+            <Button
+              disabled={!form.property || !validUrl || createConnection.isPending}
+              onClick={() => createConnection.mutate(
+                {
+                  property: Number(form.property),
+                  channel: form.channel,
+                  ical_import_url: form.ical_import_url.trim(),
+                  external_listing_id: `${form.channel.toLowerCase()}-${form.property}`,
+                  status: "DRAFT",
+                },
+                {
+                  onSuccess: (created) => {
+                    setForm((current) => ({ ...current, ical_import_url: "" }));
+                    syncIcal.mutate(created.id);
+                  },
+                },
+              )}
+            >
+              Guardar y sincronizar
             </Button>
           </div>
-        </div>
-      </div>
-
-      <div className="rounded-xl border border-border bg-card p-5 shadow-sm">
-        <h3 className="font-semibold">Web catálogo localizada</h3>
-        <p className="mt-2 text-sm text-muted-foreground">
-          Ruta local: /Users/gabstone/Downloads/Property Management System Website
-        </p>
-        <div className="mt-4 grid gap-3 text-sm md:grid-cols-2">
-          <div className="rounded-lg bg-muted p-3">Lee propiedades desde GET /api/properties/</div>
-          <div className="rounded-lg bg-muted p-3">Debe exponer propiedades públicas sin token o con CORS/proxy dev</div>
-          <div className="rounded-lg bg-muted p-3">Dev recomendado: puerto 5174 para no chocar con el dashboard</div>
-          <div className="rounded-lg bg-muted p-3">Última revisión: {formatDate(new Date().toISOString())}</div>
-          <div className="rounded-lg bg-muted p-3">Export iCal: /api/properties/&lt;id&gt;/ical/</div>
         </div>
       </div>
     </div>
