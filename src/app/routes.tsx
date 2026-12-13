@@ -36,6 +36,15 @@ export const router = createBrowserRouter([
     Component: LoginPage,
   },
   {
+    // Calendario a pantalla completa, sin menú: para trabajar el planning.
+    path: "/planner",
+    element: (
+      <ProtectedRoute>
+        <CalendarPage fullscreen />
+      </ProtectedRoute>
+    ),
+  },
+  {
     path: "/",
     element: (
       <ProtectedRoute>

@@ -2,8 +2,8 @@ import { useMemo, useState } from "react";
 import { addDays, addMonths, eachDayOfInterval, endOfMonth, format, startOfMonth } from "date-fns";
 import { es } from "date-fns/locale";
 import "./CalendarPage.css";
-import { useNavigate } from "react-router";
-import { ChevronLeft, ChevronRight, MousePointerClick, Plus, RotateCcw } from "lucide-react";
+import { Link, useNavigate } from "react-router";
+import { ArrowLeft, ChevronLeft, ChevronRight, Maximize2, MousePointerClick, Plus, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 
 import { Badge } from "@/app/components/ui/badge";
@@ -38,7 +38,7 @@ const BLOCK_REASONS: Array<{ value: CalendarBlock["reason"]; label: string }> = 
   { value: "CLEANING", label: "Limpieza" },
 ];
 
-export default function CalendarPage() {
+export default function CalendarPage({ fullscreen = false }: { fullscreen?: boolean }) {
   const navigate = useNavigate();
   const [month, setMonth] = useState(startOfMonth(new Date()));
   const [density, setDensity] = useState<PlannerDensity>("month");
@@ -58,8 +58,12 @@ export default function CalendarPage() {
 
   // Mes (más una semana del siguiente, para ver las llegadas de principios de mes), trimestre o año.
   const days = useMemo(
-    () => eachDayOfInterval({ start: month, end: density === "month" ? addDays(endOfMonth(month), 7) : endOfMonth(addMonths(month, step - 1)) }),
-    [month, density, step],
+    () => eachDayOfInterval({
+        start: month,
+        // En pantalla completa el mes entero cabe sin scroll; en la página normal, una semana más del siguiente.
+        end: density === "month" ? addDays(endOfMonth(month), fullscreen ? 0 : 7) : endOfMonth(addMonths(month, step - 1)),
+      }),
+    [month, density, step, fullscreen],
   );
   const rangeLabel =
     density === "month"
@@ -152,104 +156,102 @@ export default function CalendarPage() {
   const selectedBlock = selectedItem?.block;
   const selectedProperty = selectedItem ? properties.find((property) => property.id === selectedItem.propertyId) : undefined;
 
-  return (
-    <div className="space-y-4">
-      <PageHeader
-        title="Calendario"
-        subtitle="Todos los apartamentos de un vistazo. Arrastra hacia abajo sobre los días (y hacia los lados para varios pisos) para reservar o bloquear."
-        action={
-          <Button onClick={() => setOpen(true)}>
-            <Plus className="mr-2 size-4" />
-            Crear bloqueo
+  const navigation = (
+    <div className="flex flex-wrap items-center gap-2">
+      <Button type="button" variant="outline" size="sm" onClick={() => setMonth((current) => addMonths(current, -step))} aria-label="Anterior">
+        <ChevronLeft className="size-4" />
+      </Button>
+      <p className="min-w-44 text-center text-lg font-semibold capitalize">{rangeLabel}</p>
+      <Button type="button" variant="outline" size="sm" onClick={() => setMonth((current) => addMonths(current, step))} aria-label="Siguiente">
+        <ChevronRight className="size-4" />
+      </Button>
+      <Button type="button" variant="ghost" size="sm" onClick={() => setMonth(startOfMonth(new Date()))}>
+        Hoy
+      </Button>
+      <div className="ml-1 inline-flex rounded-lg border border-border p-0.5" role="group" aria-label="Vista">
+        {([
+          ["month", "Mes"],
+          ["quarter", "Trimestre"],
+          ["year", "Año"],
+        ] as const).map(([value, label]) => (
+          <Button key={value} type="button" size="sm" variant={density === value ? "default" : "ghost"} className="h-7 px-3" onClick={() => setDensity(value)}>
+            {label}
           </Button>
-        }
-      />
-
-      <div className="rounded-lg border border-border bg-card p-4 shadow-sm">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <Button type="button" variant="outline" size="sm" onClick={() => setMonth((current) => addMonths(current, -step))} aria-label="Anterior">
-              <ChevronLeft className="size-4" />
-            </Button>
-            <p className="min-w-44 text-center text-lg font-semibold capitalize">{rangeLabel}</p>
-            <Button type="button" variant="outline" size="sm" onClick={() => setMonth((current) => addMonths(current, step))} aria-label="Siguiente">
-              <ChevronRight className="size-4" />
-            </Button>
-            <Button type="button" variant="ghost" size="sm" onClick={() => setMonth(startOfMonth(new Date()))}>
-              Hoy
-            </Button>
-            <div className="ml-2 inline-flex rounded-lg border border-border p-0.5" role="group" aria-label="Vista">
-              {([
-                ["month", "Mes"],
-                ["quarter", "Trimestre"],
-                ["year", "Año"],
-              ] as const).map(([value, label]) => (
-                <Button key={value} type="button" size="sm" variant={density === value ? "default" : "ghost"} className="h-7 px-3" onClick={() => setDensity(value)}>
-                  {label}
-                </Button>
-              ))}
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-3 text-sm">
-            <span className="text-muted-foreground">
-              Ocupados hoy: <b className="text-foreground">{occupiedToday}</b> de {properties.length}
-            </span>
-            <label className="flex cursor-pointer items-center gap-2 text-muted-foreground">
-              <input type="checkbox" checked={showDrafts} onChange={(event) => setShowDrafts(event.target.checked)} />
-              Mostrar borradores
-            </label>
-          </div>
-        </div>
-
-        <div className="mb-3 flex flex-wrap items-center gap-2">
-          {PLANNER_KINDS.map((kind) => {
-            const active = activeKinds.has(kind.key);
-            return (
-              <button
-                key={kind.key}
-                type="button"
-                onClick={() => toggleKind(kind.key)}
-                className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-opacity ${active ? "" : "opacity-40"}`}
-                style={{ borderColor: kind.color }}
-              >
-                <span
-                  className="inline-block size-2.5 rounded-full"
-                  style={{
-                    backgroundColor: kind.color,
-                    backgroundImage: kind.striped ? "repeating-linear-gradient(135deg, rgba(255,255,255,.5) 0 2px, transparent 2px 4px)" : undefined,
-                  }}
-                />
-                {kind.label}
-              </button>
-            );
-          })}
-          <Button type="button" size="sm" variant="ghost" onClick={() => setActiveKinds(new Set(PLANNER_KINDS.map((kind) => kind.key)))}>
-            <RotateCcw className="mr-1 size-3.5" />
-            Todo
-          </Button>
-          <span className="ml-auto hidden items-center gap-1 text-xs text-muted-foreground md:flex">
-            <MousePointerClick className="size-3.5" />
-            Arrastra para seleccionar · Mayús+clic amplía · Esc cancela
-          </span>
-        </div>
-
-        {loading ? (
-          <div className="flex h-64 items-center justify-center text-sm text-muted-foreground">Cargando calendario…</div>
-        ) : (
-          <MultiPlanner
-            days={days}
-            density={density}
-            properties={properties}
-            items={items}
-            activeKinds={activeKinds}
-            onOpenItem={setSelectedItem}
-            onCreateBooking={createBooking}
-            onCreateBlocks={createBlocks}
-            busy={creatingBlocks}
-          />
-        )}
+        ))}
       </div>
+    </div>
+  );
 
+  const status = (
+    <div className="flex flex-wrap items-center gap-3 text-sm">
+      <span className="text-muted-foreground">
+        Ocupados hoy: <b className="text-foreground">{occupiedToday}</b> de {properties.length}
+      </span>
+      <label className="flex cursor-pointer items-center gap-2 text-muted-foreground">
+        <input type="checkbox" checked={showDrafts} onChange={(event) => setShowDrafts(event.target.checked)} />
+        Borradores
+      </label>
+    </div>
+  );
+
+  const legend = (
+    <div className="flex flex-wrap items-center gap-1.5">
+      {PLANNER_KINDS.map((kind) => {
+        const active = activeKinds.has(kind.key);
+        return (
+          <button
+            key={kind.key}
+            type="button"
+            onClick={() => toggleKind(kind.key)}
+            title={active ? "Ocultar" : "Mostrar"}
+            className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-opacity ${active ? "" : "opacity-40"}`}
+            style={{ borderColor: kind.color }}
+          >
+            <span
+              className="inline-block size-2.5 rounded-full"
+              style={{
+                backgroundColor: kind.color,
+                backgroundImage: kind.striped ? "repeating-linear-gradient(135deg, rgba(255,255,255,.5) 0 2px, transparent 2px 4px)" : undefined,
+              }}
+            />
+            {kind.label}
+          </button>
+        );
+      })}
+      <Button type="button" size="sm" variant="ghost" className="h-7" onClick={() => setActiveKinds(new Set(PLANNER_KINDS.map((kind) => kind.key)))}>
+        <RotateCcw className="mr-1 size-3.5" />
+        Todo
+      </Button>
+    </div>
+  );
+
+  const hint = (
+    <span className="hidden items-center gap-1 text-xs text-muted-foreground lg:flex">
+      <MousePointerClick className="size-3.5" />
+      Arrastra hacia abajo para elegir días, a los lados para varios pisos · Esc cancela
+    </span>
+  );
+
+  const planner = loading ? (
+    <div className="flex h-64 items-center justify-center text-sm text-muted-foreground">Cargando calendario…</div>
+  ) : (
+    <MultiPlanner
+      days={days}
+      density={density}
+      properties={properties}
+      items={items}
+      activeKinds={activeKinds}
+      onOpenItem={setSelectedItem}
+      onCreateBooking={createBooking}
+      onCreateBlocks={createBlocks}
+      busy={creatingBlocks}
+      columnMin={fullscreen ? 58 : 92}
+      fitHeight={fullscreen}
+    />
+  );
+
+  const dialogs = (
+    <>
       {/* Detalle de una reserva o bloqueo */}
       <Dialog open={selectedItem !== null} onOpenChange={(isOpen) => { if (!isOpen) setSelectedItem(null); }}>
         <DialogContent className="sm:max-w-md">
@@ -370,6 +372,72 @@ export default function CalendarPage() {
           </div>
         </div>
       </FormModal>
+    </>
+  );
+
+  if (fullscreen) {
+    // Vista de trabajo: sin menú lateral ni barra superior, el planner ocupa toda la pantalla.
+    return (
+      <div className="flex h-screen flex-col gap-2 bg-background p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-3">
+            <Button asChild variant="ghost" size="sm" className="px-2">
+              <Link to="/calendar" title="Volver al CRM">
+                <ArrowLeft className="mr-1 size-4" />
+                CRM
+              </Link>
+            </Button>
+            {navigation}
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            {status}
+            <Button size="sm" onClick={() => setOpen(true)}>
+              <Plus className="mr-1.5 size-4" />
+              Bloqueo
+            </Button>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {legend}
+          {hint}
+        </div>
+        <div className="min-h-0 flex-1">{planner}</div>
+        {dialogs}
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <PageHeader
+        title="Calendario"
+        subtitle="Todos los apartamentos de un vistazo. Arrastra hacia abajo sobre los días (y hacia los lados para varios pisos) para reservar o bloquear."
+        action={
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={() => navigate("/planner")}>
+              <Maximize2 className="mr-2 size-4" />
+              Pantalla completa
+            </Button>
+            <Button onClick={() => setOpen(true)}>
+              <Plus className="mr-2 size-4" />
+              Crear bloqueo
+            </Button>
+          </div>
+        }
+      />
+
+      <div className="rounded-lg border border-border bg-card p-4 shadow-sm">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+          {navigation}
+          {status}
+        </div>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          {legend}
+          {hint}
+        </div>
+        {planner}
+      </div>
+      {dialogs}
     </div>
   );
 }

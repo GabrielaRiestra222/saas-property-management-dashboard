@@ -170,9 +170,25 @@ export function sortPlannerProperties(properties: Property[]) {
 export type PlannerDensity = "month" | "quarter" | "year";
 
 const ROW_HEIGHT: Record<PlannerDensity, number> = { month: 34, quarter: 20, year: 9 };
-const DATE_WIDTH = 84;
-const COLUMN_MIN = 92;
+const DATE_WIDTH = 104;
 const HEADER_HEIGHT = 92;
+
+/** Un color por mes: tira a la izquierda de cada fecha y etiqueta del mes, para no perderse al bajar. */
+export const MONTH_COLORS = [
+  "#4f7cac", // ene
+  "#c0587e", // feb
+  "#5b9a68", // mar
+  "#d08c3c", // abr
+  "#8a63b8", // may
+  "#2f9c9c", // jun
+  "#d26a4f", // jul
+  "#b8915f", // ago
+  "#6c7a3f", // sep
+  "#a0522d", // oct
+  "#5a6fb0", // nov
+  "#b23a48", // dic
+];
+const monthColor = (day: Date) => MONTH_COLORS[day.getMonth()];
 
 function mainImage(property: Property) {
   const image = property.images?.find((item) => item.is_main) ?? property.images?.[0];
@@ -189,18 +205,46 @@ type Props = {
   onCreateBooking: (selection: PlannerSelection) => void;
   onCreateBlocks: (selection: PlannerSelection, reason: "BLOCKED" | "OWNER_USE") => Promise<boolean>;
   busy?: boolean;
+  /** Ancho mínimo de cada piso; más pequeño = caben todos sin scroll lateral. */
+  columnMin?: number;
+  /** Alto disponible: si se da, en vista Mes las filas se ajustan para que quepa el mes entero. */
+  fitHeight?: boolean;
 };
 
 /** col = índice del apartamento; day = índice del día. */
 type Cell = { col: number; day: number };
 
-export function MultiPlanner({ days, density, properties, items, activeKinds, onOpenItem, onCreateBooking, onCreateBlocks, busy }: Props) {
+export function MultiPlanner({
+  days,
+  density,
+  properties,
+  items,
+  activeKinds,
+  onOpenItem,
+  onCreateBooking,
+  onCreateBlocks,
+  busy,
+  columnMin = 92,
+  fitHeight = false,
+}: Props) {
+  const COLUMN_MIN = columnMin;
   const scroller = useRef<HTMLDivElement>(null);
+  const [viewportHeight, setViewportHeight] = useState(0);
+  useEffect(() => {
+    if (!fitHeight || !scroller.current) return;
+    const element = scroller.current;
+    const observer = new ResizeObserver(() => setViewportHeight(element.clientHeight));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [fitHeight]);
   const [anchor, setAnchor] = useState<Cell | null>(null);
   const [focus, setFocus] = useState<Cell | null>(null);
   const [dragging, setDragging] = useState(false);
 
-  const rowHeight = ROW_HEIGHT[density];
+  const rowHeight =
+    fitHeight && density === "month" && viewportHeight
+      ? Math.max(22, Math.min(44, Math.floor((viewportHeight - HEADER_HEIGHT - 2) / days.length)))
+      : ROW_HEIGHT[density];
   const compact = density !== "month";
   const firstDay = days[0];
   const dayIndex = (date: Date) => differenceInCalendarDays(date, firstDay);
@@ -309,30 +353,38 @@ export function MultiPlanner({ days, density, properties, items, activeKinds, on
 
   function dateLabel(day: Date, index: number) {
     const firstOfMonth = day.getDate() === 1 || index === 0;
+    const color = monthColor(day);
     if (density === "year") {
-      return firstOfMonth ? <span className="font-semibold capitalize">{format(day, "MMM yy", { locale: es })}</span> : null;
+      return firstOfMonth ? (
+        <span className="font-semibold uppercase tracking-wide" style={{ color }}>
+          {format(day, "MMMM yy", { locale: es })}
+        </span>
+      ) : null;
     }
     if (density === "quarter") {
       return (
-        <span className={firstOfMonth ? "font-semibold capitalize" : ""}>
-          {firstOfMonth ? format(day, "d MMM", { locale: es }) : `${format(day, "EEEEE", { locale: es }).toUpperCase()} ${format(day, "d")}`}
+        <span className="flex w-full items-baseline gap-1.5">
+          <span className="w-3 text-muted-foreground">{format(day, "EEEEE", { locale: es }).toUpperCase()}</span>
+          <span className="font-semibold tabular-nums">{format(day, "d")}</span>
+          <span className="font-medium" style={{ color }}>{format(day, "MMM", { locale: es })}</span>
         </span>
       );
     }
     return (
-      <span className="flex w-full items-baseline justify-between">
-        <span className="uppercase text-muted-foreground">{format(day, "EEE", { locale: es })}</span>
-        <span className="font-semibold">{firstOfMonth ? format(day, "d MMM", { locale: es }) : format(day, "d")}</span>
+      <span className="flex w-full items-baseline gap-1.5">
+        <span className="w-7 capitalize text-muted-foreground">{format(day, "EEE", { locale: es }).replace(".", "")}</span>
+        <span className="w-5 text-right text-[13px] font-semibold tabular-nums">{format(day, "d")}</span>
+        <span className="font-medium" style={{ color }}>{format(day, "MMM", { locale: es }).replace(".", "")}</span>
       </span>
     );
   }
 
   return (
-    <div className="relative">
+    <div className={fitHeight ? "relative h-full" : "relative"}>
       <div
         ref={scroller}
-        className="overflow-auto rounded-lg border border-border"
-        style={{ maxHeight: "calc(100vh - 250px)", minHeight: 360 }}
+        className="overflow-auto rounded-lg border border-border bg-card"
+        style={fitHeight ? { height: "100%" } : { maxHeight: "calc(100vh - 250px)", minHeight: 360 }}
         onPointerMove={onPointerMove}
       >
         <div className="select-none" style={{ minWidth }}>
@@ -377,12 +429,24 @@ export function MultiPlanner({ days, density, properties, items, activeKinds, on
               {days.map((day, index) => (
                 <div
                   key={day.toISOString()}
-                  className={`flex items-center px-2 text-[11px] leading-none ${
-                    isToday(day) ? "bg-primary text-primary-foreground" : isWeekend(day) ? "bg-muted" : ""
-                  } ${day.getDate() === 1 ? "border-t border-foreground/30" : compact ? "" : "border-t border-border/60"}`}
-                  style={{ height: rowHeight }}
+                  className={`flex items-center pl-2.5 pr-2 text-[11px] leading-none ${
+                    isToday(day) ? "bg-primary font-semibold text-primary-foreground" : isWeekend(day) ? "bg-muted" : ""
+                  } ${day.getDate() === 1 ? "border-t-2" : compact ? "" : "border-t border-border/60"}`}
+                  style={{
+                    height: rowHeight,
+                    boxShadow: `inset 5px 0 0 ${monthColor(day)}`,
+                    borderTopColor: day.getDate() === 1 ? monthColor(day) : undefined,
+                  }}
+                  title={format(day, "EEEE d 'de' MMMM yyyy", { locale: es })}
                 >
-                  {dateLabel(day, index)}
+                  {isToday(day) && density !== "year" ? (
+                    <span className="flex w-full items-baseline gap-1.5">
+                      <span>Hoy</span>
+                      <span className="tabular-nums">{format(day, "d MMM", { locale: es }).replace(".", "")}</span>
+                    </span>
+                  ) : (
+                    dateLabel(day, index)
+                  )}
                 </div>
               ))}
             </div>
@@ -407,8 +471,8 @@ export function MultiPlanner({ days, density, properties, items, activeKinds, on
                         onPointerDown={(event) => onPointerDown(event, { col, day: index })}
                         className={`cursor-cell ${
                           selected ? "bg-primary/25" : isToday(day) ? "bg-primary/10" : isWeekend(day) ? "bg-muted/60" : "hover:bg-muted/70"
-                        } ${day.getDate() === 1 ? "border-t border-foreground/30" : compact ? "" : "border-t border-border/50"}`}
-                        style={{ height: rowHeight }}
+                        } ${day.getDate() === 1 ? "border-t-2" : compact ? "" : "border-t border-border/50"}`}
+                        style={{ height: rowHeight, borderTopColor: day.getDate() === 1 ? monthColor(day) : undefined }}
                       />
                     );
                   })}
@@ -460,7 +524,11 @@ export function MultiPlanner({ days, density, properties, items, activeKinds, on
 
       {/* Barra de acciones de la selección */}
       {selection && !dragging ? (
-        <div className="sticky bottom-3 z-40 mx-auto mt-3 flex w-fit max-w-full flex-wrap items-center gap-2 rounded-xl border border-border bg-card px-4 py-3 shadow-lg">
+        <div
+          className={`z-40 flex w-fit max-w-full flex-wrap items-center gap-2 rounded-xl border border-border bg-card px-4 py-3 shadow-lg ${
+            fitHeight ? "absolute bottom-4 left-1/2 -translate-x-1/2" : "sticky bottom-3 mx-auto mt-3"
+          }`}
+        >
           <div className="mr-2 text-sm">
             <p className="font-semibold">
               {selection.propertyIds.length === 1
