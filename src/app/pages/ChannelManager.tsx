@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Button } from "@/app/components/ui/button";
 import { Input } from "@/app/components/ui/input";
 import PageHeader from "@/components/ui/PageHeader";
+import ReservationImport from "@/app/components/channels/ReservationImport";
 import { formatDate } from "@/lib/formatters";
 import { useChannelConnections, useCreateChannelConnection, useSyncIcal } from "@/lib/hooks/useIntegrations";
 import { useProperties } from "@/lib/hooks/useProperties";
@@ -118,6 +119,8 @@ export default function ChannelManagerPage() {
           </div>
         </div>
       ) : null}
+
+      <ReservationImport properties={properties} />
 
       <div className="grid gap-4 xl:grid-cols-[1fr_400px]">
         <div className="rounded-xl border border-border bg-card p-5 shadow-sm">

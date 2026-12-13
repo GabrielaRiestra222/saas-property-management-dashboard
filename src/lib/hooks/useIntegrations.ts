@@ -117,3 +117,41 @@ export function useSeasonalRates() {
     },
   });
 }
+
+export type ReservationImportRow = {
+  row: number;
+  result: "created" | "updated" | "cancelled" | "skipped" | "unmatched" | "errors";
+  message: string;
+  code: string;
+  name: string;
+  listing: string;
+  check_in?: string;
+  check_out?: string;
+  property?: string;
+  property_id?: number;
+  booking_id?: number;
+};
+
+export type ReservationImportResult = {
+  dry_run: boolean;
+  summary: Record<ReservationImportRow["result"], number>;
+  unmatched_listings: { listing: string; rows: number }[];
+  results: ReservationImportRow[];
+};
+
+export function useImportReservations() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (payload: { channel: string; csv: string; mapping: Record<string, number>; dry_run: boolean }) => {
+      const { data } = await api.post<ReservationImportResult>("/channel-connections/import-reservations/", payload);
+      return data;
+    },
+    onSuccess: (data) => {
+      if (data.dry_run) return;
+      for (const key of ["bookings", "clients", "calendar", "channel-connections", "dashboard"]) {
+        queryClient.invalidateQueries({ queryKey: [key] });
+      }
+    },
+  });
+}
