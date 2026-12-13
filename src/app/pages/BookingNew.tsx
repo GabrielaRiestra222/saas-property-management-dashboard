@@ -2,7 +2,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { differenceInCalendarDays, format, parseISO, subDays } from "date-fns";
 import { useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
-import { useNavigate } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
 import { z } from "zod";
 
 import { Button } from "@/app/components/ui/button";
@@ -52,12 +52,14 @@ export default function NewBookingPage() {
   const [step, setStep] = useState(1);
   const [clientMode, setClientMode] = useState<"existing" | "new">("existing");
   const navigate = useNavigate();
+  // El planner del calendario abre esta página con el piso y las fechas ya elegidos.
+  const [searchParams] = useSearchParams();
   const form = useForm<BookingWizardValues>({
     resolver: zodResolver(schema),
     defaultValues: {
-      apartment: "",
-      check_in: "",
-      check_out: "",
+      apartment: searchParams.get("apartment") ?? "",
+      check_in: searchParams.get("check_in") ?? "",
+      check_out: searchParams.get("check_out") ?? "",
       num_guests: 1,
       client: "",
       first_name: "",
