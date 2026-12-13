@@ -430,7 +430,7 @@ export function MultiPlanner({ days, density, properties, items, activeKinds, on
                         type="button"
                         onClick={() => onOpenItem(item)}
                         onPointerDown={(event) => event.stopPropagation()}
-                        className="absolute inset-x-[5px] z-10 overflow-clip text-left text-[11px] font-medium leading-tight text-white shadow-sm transition hover:brightness-110"
+                        className="absolute inset-x-[5px] z-10 flex flex-col justify-start overflow-clip text-left text-[11px] font-medium leading-tight text-white shadow-sm transition hover:brightness-110"
                         style={{
                           top,
                           height: Math.max(bottom - top - 2, 6),
