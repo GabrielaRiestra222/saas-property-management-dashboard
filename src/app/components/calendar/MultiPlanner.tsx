@@ -29,11 +29,11 @@ export type PlannerItemKind =
 
 export const PLANNER_KINDS: Array<{ key: PlannerItemKind; label: string; color: string; striped?: boolean }> = [
   { key: "DIRECT", label: "Reserva directa", color: "#2563eb" },
-  { key: "AIRBNB", label: "Airbnb", color: "#e0565b" },
+  { key: "AIRBNB", label: "Airbnb", color: "#ff385c" },
   { key: "BOOKING_COM", label: "Booking.com", color: "#1e3a8a" },
-  { key: "ICAL_RESERVATION", label: "Reserva de canal sin ficha", color: "#f08a8d", striped: true },
+  { key: "ICAL_RESERVATION", label: "Reserva de canal sin ficha", color: "#fb8fa3", striped: true },
   { key: "CHANNEL_CLOSED", label: "Cerrado en el canal", color: "#94a3b8", striped: true },
-  { key: "BLOCKED", label: "Bloqueado", color: "#dc2626" },
+  { key: "BLOCKED", label: "Bloqueado", color: "#334155" },
   { key: "OWNER_USE", label: "Propietario", color: "#7c3aed" },
   { key: "MAINTENANCE", label: "Mantenimiento", color: "#d97706" },
   { key: "CLEANING", label: "Limpieza", color: "#059669" },
@@ -386,7 +386,7 @@ export function MultiPlanner({ days, properties, items, activeKinds, onOpenItem,
                       type="button"
                       onClick={() => onOpenItem(item)}
                       onPointerDown={(event) => event.stopPropagation()}
-                      className={`absolute top-[7px] z-10 flex items-center overflow-hidden px-2 text-left text-xs font-medium text-white shadow-sm transition hover:brightness-110 ${
+                      className={`absolute top-[7px] z-10 flex items-center overflow-clip px-2 text-left text-xs font-medium text-white shadow-sm transition hover:brightness-110 ${
                         clippedStart ? "rounded-l-none" : "rounded-l-full"
                       } ${clippedEnd ? "rounded-r-none" : "rounded-r-full"}`}
                       style={{
@@ -400,7 +400,8 @@ export function MultiPlanner({ days, properties, items, activeKinds, onOpenItem,
                       }}
                       title={`${item.label} · ${format(item.start, "d MMM", { locale: es })} → ${format(item.end, "d MMM", { locale: es })}\n${item.detail}`}
                     >
-                      <span className="truncate">{item.label}</span>
+                      {/* El nombre se queda pegado a la columna fija si la barra empieza antes de lo visible. */}
+                      <span className="sticky truncate" style={{ left: NAME_WIDTH + 8 }}>{item.label}</span>
                     </button>
                   );
                 })}
