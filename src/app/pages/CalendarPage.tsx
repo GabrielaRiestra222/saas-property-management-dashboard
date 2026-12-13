@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { addDays, addMonths, eachDayOfInterval, endOfMonth, format, startOfMonth } from "date-fns";
+import { addDays, addMonths, eachDayOfInterval, endOfMonth, format, startOfDay, startOfMonth } from "date-fns";
 import { es } from "date-fns/locale";
 import "./CalendarPage.css";
 import { Link, useNavigate } from "react-router";
@@ -29,6 +29,7 @@ import {
   type PlannerItemKind,
   type PlannerSelection,
 } from "@/app/components/calendar/MultiPlanner";
+import { FreeGaps } from "@/app/components/calendar/FreeGaps";
 import type { Booking, CalendarBlock } from "@/types";
 
 const BLOCK_REASONS: Array<{ value: CalendarBlock["reason"]; label: string }> = [
@@ -42,6 +43,11 @@ export default function CalendarPage({ fullscreen = false }: { fullscreen?: bool
   const navigate = useNavigate();
   const [month, setMonth] = useState(startOfMonth(new Date()));
   const [density, setDensity] = useState<PlannerDensity>("month");
+  // «Huecos libres»: solo lo que se puede reservar, desde hoy y los próximos meses.
+  const [view, setView] = useState<"planner" | "gaps">("planner");
+  const [gapMonths, setGapMonths] = useState(6);
+  const today = useMemo(() => startOfDay(new Date()), []);
+  const gapsTo = useMemo(() => addMonths(today, gapMonths), [today, gapMonths]);
   const step = density === "year" ? 12 : density === "quarter" ? 3 : 1;
   const [showDrafts, setShowDrafts] = useState(false);
   const [activeKinds, setActiveKinds] = useState<Set<PlannerItemKind>>(new Set(PLANNER_KINDS.map((kind) => kind.key)));
@@ -58,12 +64,12 @@ export default function CalendarPage({ fullscreen = false }: { fullscreen?: bool
 
   // Mes (más una semana del siguiente, para ver las llegadas de principios de mes), trimestre o año.
   const days = useMemo(
-    () => eachDayOfInterval({
+    () => view === "gaps" ? eachDayOfInterval({ start: today, end: gapsTo }) : eachDayOfInterval({
         start: month,
         // En pantalla completa el mes entero cabe sin scroll; en la página normal, una semana más del siguiente.
         end: density === "month" ? addDays(endOfMonth(month), fullscreen ? 0 : 7) : endOfMonth(addMonths(month, step - 1)),
       }),
-    [month, density, step, fullscreen],
+    [month, density, step, fullscreen, view, today, gapsTo],
   );
   const rangeLabel =
     density === "month"
@@ -156,8 +162,32 @@ export default function CalendarPage({ fullscreen = false }: { fullscreen?: bool
   const selectedBlock = selectedItem?.block;
   const selectedProperty = selectedItem ? properties.find((property) => property.id === selectedItem.propertyId) : undefined;
 
-  const navigation = (
+  const viewSwitch = (
+    <div className="inline-flex rounded-lg border border-border p-0.5" role="group" aria-label="Tipo de vista">
+      <Button type="button" size="sm" variant={view === "planner" ? "default" : "ghost"} className="h-7 px-3" onClick={() => setView("planner")}>
+        Ocupación
+      </Button>
+      <Button type="button" size="sm" variant={view === "gaps" ? "default" : "ghost"} className="h-7 px-3" onClick={() => setView("gaps")}>
+        Huecos libres
+      </Button>
+    </div>
+  );
+
+  const navigation = view === "gaps" ? (
     <div className="flex flex-wrap items-center gap-2">
+      {viewSwitch}
+      <span className="ml-2 text-sm text-muted-foreground">Desde hoy y los próximos</span>
+      <div className="inline-flex rounded-lg border border-border p-0.5">
+        {[3, 6, 12].map((months) => (
+          <Button key={months} type="button" size="sm" variant={gapMonths === months ? "default" : "ghost"} className="h-7 px-3" onClick={() => setGapMonths(months)}>
+            {months} meses
+          </Button>
+        ))}
+      </div>
+    </div>
+  ) : (
+    <div className="flex flex-wrap items-center gap-2">
+      {viewSwitch}
       <Button type="button" variant="outline" size="sm" onClick={() => setMonth((current) => addMonths(current, -step))} aria-label="Anterior">
         <ChevronLeft className="size-4" />
       </Button>
@@ -234,6 +264,18 @@ export default function CalendarPage({ fullscreen = false }: { fullscreen?: bool
 
   const planner = loading ? (
     <div className="flex h-64 items-center justify-center text-sm text-muted-foreground">Cargando calendario…</div>
+  ) : view === "gaps" ? (
+    <div className={fullscreen ? "min-h-0 flex-1 overflow-auto" : ""}>
+      <FreeGaps
+        properties={properties}
+        items={items}
+        from={today}
+        to={gapsTo}
+        onBook={(propertyId, from, checkOut) =>
+          navigate(`/bookings/new?${new URLSearchParams({ apartment: String(propertyId), check_in: format(from, "yyyy-MM-dd"), check_out: format(checkOut, "yyyy-MM-dd") })}`)
+        }
+      />
+    </div>
   ) : (
     <MultiPlanner
       days={days}
@@ -398,8 +440,8 @@ export default function CalendarPage({ fullscreen = false }: { fullscreen?: bool
           </div>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          {legend}
-          {hint}
+          {view === "planner" && legend}
+          {view === "planner" && hint}
         </div>
         <div className="min-h-0 flex-1">{planner}</div>
         {dialogs}
@@ -432,8 +474,8 @@ export default function CalendarPage({ fullscreen = false }: { fullscreen?: bool
           {status}
         </div>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          {legend}
-          {hint}
+          {view === "planner" && legend}
+          {view === "planner" && hint}
         </div>
         {planner}
       </div>
