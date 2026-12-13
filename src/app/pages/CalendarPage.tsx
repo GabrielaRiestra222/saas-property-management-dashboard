@@ -24,6 +24,7 @@ import {
   buildPlannerItems,
   shortPropertyName,
   sortPlannerProperties,
+  type PlannerDensity,
   type PlannerItem,
   type PlannerItemKind,
   type PlannerSelection,
@@ -40,6 +41,8 @@ const BLOCK_REASONS: Array<{ value: CalendarBlock["reason"]; label: string }> = 
 export default function CalendarPage() {
   const navigate = useNavigate();
   const [month, setMonth] = useState(startOfMonth(new Date()));
+  const [density, setDensity] = useState<PlannerDensity>("month");
+  const step = density === "year" ? 12 : density === "quarter" ? 3 : 1;
   const [showDrafts, setShowDrafts] = useState(false);
   const [activeKinds, setActiveKinds] = useState<Set<PlannerItemKind>>(new Set(PLANNER_KINDS.map((kind) => kind.key)));
   const [selectedItem, setSelectedItem] = useState<PlannerItem | null>(null);
@@ -53,8 +56,15 @@ export default function CalendarPage() {
     notes: "",
   });
 
-  // Mes visible más una semana del siguiente, para ver las llegadas de principios de mes.
-  const days = useMemo(() => eachDayOfInterval({ start: month, end: addDays(endOfMonth(month), 7) }), [month]);
+  // Mes (más una semana del siguiente, para ver las llegadas de principios de mes), trimestre o año.
+  const days = useMemo(
+    () => eachDayOfInterval({ start: month, end: density === "month" ? addDays(endOfMonth(month), 7) : endOfMonth(addMonths(month, step - 1)) }),
+    [month, density, step],
+  );
+  const rangeLabel =
+    density === "month"
+      ? format(month, "MMMM yyyy", { locale: es })
+      : `${format(month, "MMM yyyy", { locale: es })} – ${format(addMonths(month, step - 1), "MMM yyyy", { locale: es })}`;
   const range = useMemo(
     () => ({ date_from: format(days[0], "yyyy-MM-dd"), date_to: format(days[days.length - 1], "yyyy-MM-dd"), page_size: 500 }),
     [days],
@@ -146,7 +156,7 @@ export default function CalendarPage() {
     <div className="space-y-4">
       <PageHeader
         title="Calendario"
-        subtitle="Todos los apartamentos de un vistazo. Arrastra sobre los días para reservar o bloquear varias fechas a la vez."
+        subtitle="Todos los apartamentos de un vistazo. Arrastra hacia abajo sobre los días (y hacia los lados para varios pisos) para reservar o bloquear."
         action={
           <Button onClick={() => setOpen(true)}>
             <Plus className="mr-2 size-4" />
@@ -158,16 +168,27 @@ export default function CalendarPage() {
       <div className="rounded-lg border border-border bg-card p-4 shadow-sm">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            <Button type="button" variant="outline" size="sm" onClick={() => setMonth((current) => addMonths(current, -1))} aria-label="Mes anterior">
+            <Button type="button" variant="outline" size="sm" onClick={() => setMonth((current) => addMonths(current, -step))} aria-label="Anterior">
               <ChevronLeft className="size-4" />
             </Button>
-            <p className="min-w-40 text-center text-lg font-semibold capitalize">{format(month, "MMMM yyyy", { locale: es })}</p>
-            <Button type="button" variant="outline" size="sm" onClick={() => setMonth((current) => addMonths(current, 1))} aria-label="Mes siguiente">
+            <p className="min-w-44 text-center text-lg font-semibold capitalize">{rangeLabel}</p>
+            <Button type="button" variant="outline" size="sm" onClick={() => setMonth((current) => addMonths(current, step))} aria-label="Siguiente">
               <ChevronRight className="size-4" />
             </Button>
             <Button type="button" variant="ghost" size="sm" onClick={() => setMonth(startOfMonth(new Date()))}>
               Hoy
             </Button>
+            <div className="ml-2 inline-flex rounded-lg border border-border p-0.5" role="group" aria-label="Vista">
+              {([
+                ["month", "Mes"],
+                ["quarter", "Trimestre"],
+                ["year", "Año"],
+              ] as const).map(([value, label]) => (
+                <Button key={value} type="button" size="sm" variant={density === value ? "default" : "ghost"} className="h-7 px-3" onClick={() => setDensity(value)}>
+                  {label}
+                </Button>
+              ))}
+            </div>
           </div>
           <div className="flex flex-wrap items-center gap-3 text-sm">
             <span className="text-muted-foreground">
@@ -217,6 +238,7 @@ export default function CalendarPage() {
         ) : (
           <MultiPlanner
             days={days}
+            density={density}
             properties={properties}
             items={items}
             activeKinds={activeKinds}

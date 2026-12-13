@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { addDays, differenceInCalendarDays, format, isToday, isWeekend, parseISO } from "date-fns";
+import { resolveMediaUrl } from "@/lib/api";
 import { es } from "date-fns/locale";
 import { Ban, CalendarPlus, Home, X } from "lucide-react";
 
@@ -7,10 +8,11 @@ import { Button } from "@/app/components/ui/button";
 import type { Booking, CalendarBlock, Property } from "@/types";
 
 /**
- * Planner multi-apartamento, estilo hoja de cálculo:
- * - una fila por apartamento, con la columna del nombre fija al hacer scroll lateral;
- * - la cabecera de días fija al hacer scroll vertical;
+ * Planner multi-apartamento, estilo hoja de cálculo (en vertical):
+ * - una columna por apartamento, con su foto, fija arriba al hacer scroll;
+ * - los días hacia abajo, con la columna de fechas fija a la izquierda;
  * - reservas y bloqueos como barras de la noche de llegada a la de salida;
+ * - densidad por vista: mes (filas altas con nombres), trimestre o año (compacto);
  * - arrastrando sobre las celdas se seleccionan fechas (y varios pisos a la vez)
  *   para crear una reserva o bloquearlas de golpe. En táctil: un toque marca el
  *   inicio y otro el final.
@@ -165,12 +167,21 @@ export function sortPlannerProperties(properties: Property[]) {
   );
 }
 
-const DAY_WIDTH = 38;
-const ROW_HEIGHT = 46;
-const NAME_WIDTH = 210;
+export type PlannerDensity = "month" | "quarter" | "year";
+
+const ROW_HEIGHT: Record<PlannerDensity, number> = { month: 34, quarter: 20, year: 9 };
+const DATE_WIDTH = 84;
+const COLUMN_MIN = 92;
+const HEADER_HEIGHT = 92;
+
+function mainImage(property: Property) {
+  const image = property.images?.find((item) => item.is_main) ?? property.images?.[0];
+  return resolveMediaUrl(image?.image || image?.image_url);
+}
 
 type Props = {
   days: Date[];
+  density: PlannerDensity;
   properties: Property[];
   items: PlannerItem[];
   activeKinds: Set<PlannerItemKind>;
@@ -180,14 +191,17 @@ type Props = {
   busy?: boolean;
 };
 
-type Cell = { row: number; day: number };
+/** col = índice del apartamento; day = índice del día. */
+type Cell = { col: number; day: number };
 
-export function MultiPlanner({ days, properties, items, activeKinds, onOpenItem, onCreateBooking, onCreateBlocks, busy }: Props) {
+export function MultiPlanner({ days, density, properties, items, activeKinds, onOpenItem, onCreateBooking, onCreateBlocks, busy }: Props) {
   const scroller = useRef<HTMLDivElement>(null);
   const [anchor, setAnchor] = useState<Cell | null>(null);
   const [focus, setFocus] = useState<Cell | null>(null);
   const [dragging, setDragging] = useState(false);
 
+  const rowHeight = ROW_HEIGHT[density];
+  const compact = density !== "month";
   const firstDay = days[0];
   const dayIndex = (date: Date) => differenceInCalendarDays(date, firstDay);
 
@@ -202,13 +216,12 @@ export function MultiPlanner({ days, properties, items, activeKinds, onOpenItem,
     return map;
   }, [items, activeKinds]);
 
-  // Al abrir, el día de hoy queda a la vista.
+  // Al abrir o cambiar de vista, el día de hoy queda arriba (con un par de días de margen).
   useEffect(() => {
     const todayIndex = days.findIndex((day) => isToday(day));
-    if (scroller.current) scroller.current.scrollLeft = todayIndex > 3 ? (todayIndex - 3) * DAY_WIDTH : 0;
-  }, [days]);
+    if (scroller.current) scroller.current.scrollTop = todayIndex > 2 ? (todayIndex - 2) * rowHeight : 0;
+  }, [days, rowHeight]);
 
-  // Esc cancela la selección.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
@@ -228,21 +241,18 @@ export function MultiPlanner({ days, properties, items, activeKinds, onOpenItem,
     return () => window.removeEventListener("pointerup", stop);
   }, [dragging]);
 
+  const cols = anchor && focus ? [Math.min(anchor.col, focus.col), Math.max(anchor.col, focus.col)] : null;
+  const span = anchor && focus ? [Math.min(anchor.day, focus.day), Math.max(anchor.day, focus.day)] : null;
+
   const selection = useMemo<PlannerSelection | null>(() => {
-    if (!anchor || !focus) return null;
-    const rows = [Math.min(anchor.row, focus.row), Math.max(anchor.row, focus.row)];
-    const span = [Math.min(anchor.day, focus.day), Math.max(anchor.day, focus.day)];
+    if (!cols || !span) return null;
     return {
-      propertyIds: properties.slice(rows[0], rows[1] + 1).map((property) => property.id),
+      propertyIds: properties.slice(cols[0], cols[1] + 1).map((property) => property.id),
       from: days[span[0]],
       to: days[span[1]],
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [anchor, focus, properties, days]);
-
-  const selectedRows = anchor && focus ? [Math.min(anchor.row, focus.row), Math.max(anchor.row, focus.row)] : null;
-  const selectedDays = anchor && focus ? [Math.min(anchor.day, focus.day), Math.max(anchor.day, focus.day)] : null;
-  const isSelected = (row: number, day: number) =>
-    !!selectedRows && !!selectedDays && row >= selectedRows[0] && row <= selectedRows[1] && day >= selectedDays[0] && day <= selectedDays[1];
 
   const selectionHasBooking = useMemo(() => {
     if (!selection) return false;
@@ -255,16 +265,15 @@ export function MultiPlanner({ days, properties, items, activeKinds, onOpenItem,
   function cellFromPoint(x: number, y: number): Cell | null {
     const element = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-cell]");
     if (!element) return null;
-    return { row: Number(element.dataset.row), day: Number(element.dataset.day) };
+    return { col: Number(element.dataset.col), day: Number(element.dataset.day) };
   }
 
   function onPointerDown(event: React.PointerEvent, cell: Cell) {
     if (event.button !== 0) return;
     if (event.pointerType !== "mouse") {
       // Táctil: primer toque = inicio, segundo toque = final.
-      if (anchor && focus && anchor.row === focus.row && anchor.day === focus.day) {
-        setFocus(cell);
-      } else {
+      if (anchor && focus && anchor.col === focus.col && anchor.day === focus.day) setFocus(cell);
+      else {
         setAnchor(cell);
         setFocus(cell);
       }
@@ -283,7 +292,7 @@ export function MultiPlanner({ days, properties, items, activeKinds, onOpenItem,
   function onPointerMove(event: React.PointerEvent) {
     if (!dragging) return;
     const cell = cellFromPoint(event.clientX, event.clientY);
-    if (cell && (cell.row !== focus?.row || cell.day !== focus?.day)) setFocus(cell);
+    if (cell && (cell.col !== focus?.col || cell.day !== focus?.day)) setFocus(cell);
   }
 
   async function createBlocks(reason: "BLOCKED" | "OWNER_USE") {
@@ -295,119 +304,157 @@ export function MultiPlanner({ days, properties, items, activeKinds, onOpenItem,
   }
 
   const nights = selection ? differenceInCalendarDays(selection.to, selection.from) + 1 : 0;
-  const width = NAME_WIDTH + days.length * DAY_WIDTH;
+  const minWidth = DATE_WIDTH + properties.length * COLUMN_MIN;
+  const bodyHeight = days.length * rowHeight;
+
+  function dateLabel(day: Date, index: number) {
+    const firstOfMonth = day.getDate() === 1 || index === 0;
+    if (density === "year") {
+      return firstOfMonth ? <span className="font-semibold capitalize">{format(day, "MMM yy", { locale: es })}</span> : null;
+    }
+    if (density === "quarter") {
+      return (
+        <span className={firstOfMonth ? "font-semibold capitalize" : ""}>
+          {firstOfMonth ? format(day, "d MMM", { locale: es }) : `${format(day, "EEEEE", { locale: es }).toUpperCase()} ${format(day, "d")}`}
+        </span>
+      );
+    }
+    return (
+      <span className="flex w-full items-baseline justify-between">
+        <span className="uppercase text-muted-foreground">{format(day, "EEE", { locale: es })}</span>
+        <span className="font-semibold">{firstOfMonth ? format(day, "d MMM", { locale: es }) : format(day, "d")}</span>
+      </span>
+    );
+  }
 
   return (
     <div className="relative">
       <div
         ref={scroller}
-        className="planner-scroller overflow-auto rounded-lg border border-border"
-        style={{ maxHeight: "calc(100vh - 230px)", minHeight: 320 }}
+        className="overflow-auto rounded-lg border border-border"
+        style={{ maxHeight: "calc(100vh - 250px)", minHeight: 360 }}
         onPointerMove={onPointerMove}
       >
-        <div style={{ width, minWidth: "100%" }} className="select-none">
-          {/* Cabecera de días (fija arriba) */}
-          <div className="sticky top-0 z-30 flex border-b border-border bg-muted" style={{ height: 48 }}>
+        <div className="select-none" style={{ minWidth }}>
+          {/* Cabecera: un apartamento por columna (fija arriba) */}
+          <div className="sticky top-0 z-30 flex border-b border-border bg-muted" style={{ height: HEADER_HEIGHT }}>
             <div
-              className="sticky left-0 z-40 flex shrink-0 items-end border-r border-border bg-muted px-3 pb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground"
-              style={{ width: NAME_WIDTH }}
+              className="sticky left-0 z-40 flex shrink-0 items-end border-r border-border bg-muted px-2 pb-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground"
+              style={{ width: DATE_WIDTH }}
             >
-              Apartamento
+              Fecha
             </div>
-            {days.map((day) => (
-              <div
-                key={day.toISOString()}
-                className={`flex shrink-0 flex-col items-center justify-center border-r border-border/60 text-[11px] leading-tight ${
-                  isToday(day) ? "bg-primary text-primary-foreground" : isWeekend(day) ? "bg-muted-foreground/10" : ""
-                }`}
-                style={{ width: DAY_WIDTH }}
-              >
-                <span className="uppercase opacity-70">{format(day, "EEEEE", { locale: es })}</span>
-                <span className="text-sm font-semibold">{format(day, "d")}</span>
-              </div>
-            ))}
-          </div>
-
-          {properties.map((property, row) => {
-            const names = shortPropertyName(property);
-            const rowItems = itemsByProperty.get(property.id) ?? [];
-            return (
-              <div key={property.id} className="group relative flex border-b border-border" style={{ height: ROW_HEIGHT }}>
-                {/* Nombre del piso (fijo a la izquierda) */}
+            {properties.map((property) => {
+              const names = shortPropertyName(property);
+              const image = mainImage(property);
+              return (
                 <div
-                  className="sticky left-0 z-20 flex shrink-0 flex-col justify-center border-r border-border bg-card px-3 group-hover:bg-muted"
-                  style={{ width: NAME_WIDTH }}
+                  key={property.id}
+                  className="flex min-w-0 flex-1 flex-col items-center justify-center gap-1 border-r border-border px-1 text-center"
+                  style={{ minWidth: COLUMN_MIN, flexBasis: COLUMN_MIN }}
                   title={property.title}
                 >
-                  <span className="truncate text-sm font-semibold">
-                    {names.building ? <span className="mr-1.5 text-xs font-medium text-muted-foreground">{names.building}</span> : null}
-                    {names.unit}
-                  </span>
-                  <span className="truncate text-[11px] text-muted-foreground">
-                    {names.name}
-                    {!property.is_published ? " · borrador" : ""}
+                  {image ? (
+                    <img src={image} alt="" className="size-9 shrink-0 rounded-full object-cover ring-2 ring-background" loading="lazy" />
+                  ) : (
+                    <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-background text-[10px] font-semibold text-muted-foreground ring-2 ring-background">
+                      {names.unit.slice(0, 3)}
+                    </span>
+                  )}
+                  <span className="w-full truncate text-xs font-semibold leading-tight">{names.unit}</span>
+                  <span className="w-full truncate text-[10px] leading-tight text-muted-foreground">
+                    {names.building || names.name}
+                    {!property.is_published ? " · borr." : ""}
                   </span>
                 </div>
+              );
+            })}
+          </div>
 
-                {/* Celdas */}
-                {days.map((day, dayIdx) => (
-                  <div
-                    key={day.toISOString()}
-                    data-cell
-                    data-row={row}
-                    data-day={dayIdx}
-                    onPointerDown={(event) => onPointerDown(event, { row, day: dayIdx })}
-                    className={`shrink-0 cursor-cell border-r border-border/50 ${
-                      isSelected(row, dayIdx)
-                        ? "bg-primary/25"
-                        : isToday(day)
-                          ? "bg-primary/5"
-                          : isWeekend(day)
-                            ? "bg-muted/60"
-                            : "hover:bg-muted/70"
-                    }`}
-                    style={{ width: DAY_WIDTH }}
-                  />
-                ))}
+          <div className="flex">
+            {/* Fechas (fijas a la izquierda) */}
+            <div className="sticky left-0 z-20 shrink-0 border-r border-border bg-card" style={{ width: DATE_WIDTH }}>
+              {days.map((day, index) => (
+                <div
+                  key={day.toISOString()}
+                  className={`flex items-center px-2 text-[11px] leading-none ${
+                    isToday(day) ? "bg-primary text-primary-foreground" : isWeekend(day) ? "bg-muted" : ""
+                  } ${day.getDate() === 1 ? "border-t border-foreground/30" : compact ? "" : "border-t border-border/60"}`}
+                  style={{ height: rowHeight }}
+                >
+                  {dateLabel(day, index)}
+                </div>
+              ))}
+            </div>
 
-                {/* Barras: de la mitad del día de llegada a la mitad del de salida */}
-                {rowItems.map((item) => {
-                  const startIdx = dayIndex(item.start);
-                  const endIdx = dayIndex(item.end);
-                  if (endIdx <= 0 || startIdx >= days.length) return null;
-                  const clippedStart = startIdx < 0;
-                  const clippedEnd = endIdx > days.length;
-                  const left = NAME_WIDTH + (clippedStart ? 0 : startIdx * DAY_WIDTH + DAY_WIDTH / 2);
-                  const right = NAME_WIDTH + (clippedEnd ? days.length * DAY_WIDTH : endIdx * DAY_WIDTH + DAY_WIDTH / 2);
-                  const kind = KIND[item.kind];
-                  return (
-                    <button
-                      key={item.key}
-                      type="button"
-                      onClick={() => onOpenItem(item)}
-                      onPointerDown={(event) => event.stopPropagation()}
-                      className={`absolute top-[7px] z-10 flex items-center overflow-clip px-2 text-left text-xs font-medium text-white shadow-sm transition hover:brightness-110 ${
-                        clippedStart ? "rounded-l-none" : "rounded-l-full"
-                      } ${clippedEnd ? "rounded-r-none" : "rounded-r-full"}`}
-                      style={{
-                        left,
-                        width: Math.max(right - left - 2, 14),
-                        height: ROW_HEIGHT - 14,
-                        backgroundColor: kind.color,
-                        backgroundImage: kind.striped
-                          ? "repeating-linear-gradient(135deg, rgba(255,255,255,.22) 0 6px, transparent 6px 12px)"
-                          : undefined,
-                      }}
-                      title={`${item.label} · ${format(item.start, "d MMM", { locale: es })} → ${format(item.end, "d MMM", { locale: es })}\n${item.detail}`}
-                    >
-                      {/* El nombre se queda pegado a la columna fija si la barra empieza antes de lo visible. */}
-                      <span className="sticky truncate" style={{ left: NAME_WIDTH + 8 }}>{item.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            );
-          })}
+            {/* Una columna por apartamento */}
+            {properties.map((property, col) => {
+              const columnItems = itemsByProperty.get(property.id) ?? [];
+              return (
+                <div
+                  key={property.id}
+                  className="relative min-w-0 flex-1 border-r border-border"
+                  style={{ minWidth: COLUMN_MIN, flexBasis: COLUMN_MIN, height: bodyHeight }}
+                >
+                  {days.map((day, index) => {
+                    const selected = !!cols && !!span && col >= cols[0] && col <= cols[1] && index >= span[0] && index <= span[1];
+                    return (
+                      <div
+                        key={day.toISOString()}
+                        data-cell
+                        data-col={col}
+                        data-day={index}
+                        onPointerDown={(event) => onPointerDown(event, { col, day: index })}
+                        className={`cursor-cell ${
+                          selected ? "bg-primary/25" : isToday(day) ? "bg-primary/10" : isWeekend(day) ? "bg-muted/60" : "hover:bg-muted/70"
+                        } ${day.getDate() === 1 ? "border-t border-foreground/30" : compact ? "" : "border-t border-border/50"}`}
+                        style={{ height: rowHeight }}
+                      />
+                    );
+                  })}
+
+                  {/* Barras: de la mitad del día de llegada a la mitad del de salida */}
+                  {columnItems.map((item) => {
+                    const startIdx = dayIndex(item.start);
+                    const endIdx = dayIndex(item.end);
+                    if (endIdx <= 0 || startIdx >= days.length) return null;
+                    const clippedStart = startIdx < 0;
+                    const clippedEnd = endIdx > days.length;
+                    const top = clippedStart ? 0 : startIdx * rowHeight + rowHeight / 2;
+                    const bottom = clippedEnd ? bodyHeight : endIdx * rowHeight + rowHeight / 2;
+                    const kind = KIND[item.kind];
+                    const radius = compact ? 4 : 10;
+                    return (
+                      <button
+                        key={item.key}
+                        type="button"
+                        onClick={() => onOpenItem(item)}
+                        onPointerDown={(event) => event.stopPropagation()}
+                        className="absolute inset-x-[5px] z-10 overflow-clip text-left text-[11px] font-medium leading-tight text-white shadow-sm transition hover:brightness-110"
+                        style={{
+                          top,
+                          height: Math.max(bottom - top - 2, 6),
+                          backgroundColor: kind.color,
+                          backgroundImage: kind.striped
+                            ? "repeating-linear-gradient(135deg, rgba(255,255,255,.22) 0 6px, transparent 6px 12px)"
+                            : undefined,
+                          borderRadius: `${clippedStart ? 0 : radius}px ${clippedStart ? 0 : radius}px ${clippedEnd ? 0 : radius}px ${clippedEnd ? 0 : radius}px`,
+                        }}
+                        title={`${item.label} · ${format(item.start, "d MMM", { locale: es })} → ${format(item.end, "d MMM", { locale: es })}\n${item.detail}`}
+                      >
+                        {/* El nombre baja con el scroll mientras la reserva siga a la vista. */}
+                        {density !== "year" ? (
+                          <span className="sticky block px-1.5 py-1" style={{ top: HEADER_HEIGHT }}>
+                            <span className="line-clamp-2 break-words">{item.label}</span>
+                          </span>
+                        ) : null}
+                      </button>
+                    );
+                  })}
+                </div>
+              );
+            })}
+          </div>
         </div>
       </div>
 
