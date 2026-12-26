@@ -7,7 +7,6 @@ import {
   CalendarDays,
   ChevronDown,
   CreditCard,
-  Globe2,
   HelpCircle,
   Home,
   KeyRound,
@@ -15,6 +14,7 @@ import {
   LogOut,
   MessageSquare,
   Menu,
+  MoreHorizontal,
   PanelLeftClose,
   PanelLeftOpen,
   Plug,
@@ -68,7 +68,6 @@ const navSections: { label: string; items: NavItem[] }[] = [
       { label: "Clientes", to: "/clients", icon: Users, ownerHidden: true },
       { label: "Inbox", to: "/inbox", icon: MessageSquare, ownerHidden: true },
       { label: "Canales y web", to: "/channels", icon: Plug, ownerHidden: true },
-      { label: "Agencias", to: "/agencies", icon: Building2, ownerHidden: true },
     ],
   },
   {
@@ -76,20 +75,17 @@ const navSections: { label: string; items: NavItem[] }[] = [
     items: [
       { label: "Pagos", to: "/payments", icon: CreditCard },
       { label: "Contabilidad", to: "/accounting", icon: BarChart3 },
-      { label: "Reporting", to: "/reports", icon: BarChart3, ownerHidden: true },
     ],
   },
   {
     label: "Contenido web",
     items: [
       { label: "FAQs", to: "/faq/admin", icon: HelpCircle, ownerHidden: true },
-      { label: "Web pública", to: "/owners", icon: Globe2, ownerHidden: true },
     ],
   },
   {
     label: "Sistema",
     items: [
-      { label: "Automatizaciones", to: "/automations", icon: Sparkles, ownerHidden: true },
       { label: "Equipo", to: "/team", icon: Users, ownerHidden: true },
       { label: "Usuarios y accesos", to: "/team/access", icon: KeyRound, ownerHidden: true, adminOnly: true },
       { label: "Asistente IA", to: "/chatbot", icon: Sparkles, ownerHidden: true },
@@ -260,6 +256,58 @@ function Sidebar({ collapsed = false, onNavigate }: { collapsed?: boolean; onNav
   );
 }
 
+/** Móvil: lo que más se usa a mano en la barra inferior; el resto, en «Más». */
+const TAB_ITEMS = [
+  { label: "Hoy", to: "/dashboard", icon: Home },
+  { label: "Calendario", to: "/calendar", icon: CalendarDays },
+  { label: "Reservas", to: "/bookings", icon: Calendar },
+  { label: "Limpieza", to: "/cleaning", icon: Sparkles },
+];
+
+function MobileTabBar({ onMenu }: { onMenu: () => void }) {
+  const location = useLocation();
+  const inTabs = TAB_ITEMS.some((item) => location.pathname === item.to || location.pathname.startsWith(`${item.to}/`));
+  return (
+    <nav
+      aria-label="Navegación principal"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background/95 backdrop-blur lg:hidden"
+      style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
+    >
+      <div className="mx-auto grid max-w-md grid-cols-5">
+        {TAB_ITEMS.map((item) => {
+          const active = location.pathname === item.to || location.pathname.startsWith(`${item.to}/`);
+          const Icon = item.icon;
+          return (
+            <Link
+              key={item.to}
+              to={item.to}
+              className={cn(
+                "flex flex-col items-center gap-1 py-2.5 text-[11px] transition-colors",
+                active ? "text-foreground" : "text-muted-foreground",
+              )}
+            >
+              <span className={cn("flex h-7 w-12 items-center justify-center rounded-full", active && "bg-accent/25")}>
+                <Icon className="size-[18px]" strokeWidth={active ? 2 : 1.75} />
+              </span>
+              {item.label}
+            </Link>
+          );
+        })}
+        <button
+          type="button"
+          onClick={onMenu}
+          className={cn("flex flex-col items-center gap-1 py-2.5 text-[11px]", inTabs ? "text-muted-foreground" : "text-foreground")}
+        >
+          <span className={cn("flex h-7 w-12 items-center justify-center rounded-full", !inTabs && "bg-accent/25")}>
+            <MoreHorizontal className="size-[18px]" strokeWidth={1.75} />
+          </span>
+          Más
+        </button>
+      </div>
+    </nav>
+  );
+}
+
 export default function Layout() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -281,10 +329,10 @@ export default function Layout() {
           <Sidebar collapsed={sidebarCollapsed} />
         </aside>
 
-        <div className="flex min-h-screen flex-1 flex-col">
+        <div className="flex min-h-screen min-w-0 flex-1 flex-col">
           <header className="sticky top-0 z-30 border-b border-border bg-background/95 backdrop-blur">
-            <div className="flex items-center justify-between gap-4 px-4 py-4 sm:px-6 lg:px-8">
-              <div className="flex items-center gap-3">
+            <div className="flex items-center justify-between gap-3 px-4 py-3 sm:px-6 sm:py-4 lg:px-8">
+              <div className="flex min-w-0 items-center gap-3">
                 <Button
                   variant="outline"
                   size="icon"
@@ -295,7 +343,7 @@ export default function Layout() {
                   {sidebarCollapsed ? <PanelLeftOpen className="size-4" strokeWidth={1.75} /> : <PanelLeftClose className="size-4" strokeWidth={1.75} />}
                 </Button>
                 <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
-                  <SheetTrigger asChild className="lg:hidden">
+                  <SheetTrigger asChild className="hidden">
                     <Button variant="outline" size="icon">
                       <Menu className="size-4" strokeWidth={1.75} />
                     </Button>
@@ -307,9 +355,9 @@ export default function Layout() {
                     <Sidebar onNavigate={() => setMobileOpen(false)} />
                   </SheetContent>
                 </Sheet>
-                <div>
-                  <p className="text-[10px] font-medium uppercase tracking-[0.2em] text-muted-foreground">Operaciones</p>
-                  <h2 className="font-display text-2xl leading-tight tracking-tight text-foreground">{currentLabel}</h2>
+                <div className="min-w-0">
+                  <p className="hidden text-[10px] font-medium uppercase tracking-[0.2em] text-muted-foreground sm:block">{sectionForPath(location.pathname)}</p>
+                  <h2 className="truncate font-display text-xl leading-tight tracking-tight text-foreground sm:text-2xl">{currentLabel}</h2>
                 </div>
               </div>
 
@@ -336,13 +384,14 @@ export default function Layout() {
             </div>
           </header>
 
-          <main className="flex-1 px-4 py-7 sm:px-6 lg:px-8">
+          <main className="min-w-0 flex-1 px-4 pb-28 pt-5 sm:px-6 sm:py-7 lg:px-8 lg:pb-7">
             <div className="mx-auto max-w-7xl">
               <Outlet />
             </div>
           </main>
         </div>
       </div>
+      <MobileTabBar onMenu={() => setMobileOpen(true)} />
       <CommandPalette open={searchOpen} onOpenChange={setSearchOpen} />
       <ChatbotWidget state={chatState} onStateChange={setChatState} />
     </div>

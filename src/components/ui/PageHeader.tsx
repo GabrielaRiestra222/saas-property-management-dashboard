@@ -13,7 +13,7 @@ type PageHeaderProps = {
 
 export default function PageHeader({ title, subtitle, action, breadcrumb }: PageHeaderProps) {
   return (
-    <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+    <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between sm:gap-4">
       <div className="space-y-1">
         {breadcrumb?.length ? (
           <nav aria-label="Breadcrumb" className="flex items-center gap-1 text-xs text-muted-foreground">
@@ -31,10 +31,10 @@ export default function PageHeader({ title, subtitle, action, breadcrumb }: Page
             ))}
           </nav>
         ) : null}
-        <h1 className="font-display text-3xl font-medium tracking-tight text-foreground sm:text-4xl">{title}</h1>
-        {subtitle ? <p className="max-w-3xl text-sm leading-6 text-muted-foreground sm:text-base">{subtitle}</p> : null}
+        <h1 className={`${breadcrumb?.length ? "text-2xl" : "hidden sm:block"} font-display font-medium tracking-tight text-foreground sm:text-4xl`}>{title}</h1>
+        {subtitle ? <p className="hidden max-w-3xl text-sm leading-6 text-muted-foreground sm:block sm:text-base">{subtitle}</p> : null}
       </div>
-      {action ? <div className="flex items-center gap-2">{action}</div> : null}
+      {action ? <div className="flex flex-wrap items-center gap-2 [&>*]:flex-1 sm:[&>*]:flex-none">{action}</div> : null}
     </div>
   );
 }

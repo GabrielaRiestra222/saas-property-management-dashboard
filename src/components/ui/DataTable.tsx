@@ -22,6 +22,8 @@ import {
 
 type Column<T> = {
   key: string;
+  /** En móvil: «title» encabeza la tarjeta, «hide» la oculta. */
+  mobile?: "title" | "hide";
   header: ReactNode;
   className?: string;
   render: (row: T) => ReactNode;
@@ -158,6 +160,46 @@ export default function DataTable<T>({
         </div>
       ) : null}
 
+      {/* Móvil: cada fila es una tarjeta con sus datos uno debajo de otro. */}
+      <div className="space-y-2 md:hidden">
+        {loading
+          ? Array.from({ length: 3 }).map((_, index) => <Skeleton key={index} className="h-28 w-full rounded-lg" />)
+          : null}
+        {!loading && sortedRows.length === 0 ? (
+          <p className="py-10 text-center text-sm text-muted-foreground">{search ? "Sin resultados para tu búsqueda." : emptyMessage}</p>
+        ) : null}
+        {!loading
+          ? sortedRows.map((row, index) => {
+              const rowId = getRowId?.(row);
+              const titleColumn = columns.find((column) => column.mobile === "title");
+              const actionColumn = columns.find((column) => column.key === "actions");
+              const fields = columns.filter((column) => column !== titleColumn && column !== actionColumn && column.mobile !== "hide");
+              return (
+                <div key={rowId ?? index} className="rounded-lg border border-border bg-background p-3">
+                  <div className="flex items-start gap-2">
+                    {selectable && rowId !== undefined ? (
+                      <Checkbox className="mt-1" checked={selectedSet.has(rowId)} onCheckedChange={() => toggleRow(rowId)} aria-label="Seleccionar fila" />
+                    ) : null}
+                    {titleColumn ? <div className="min-w-0 flex-1 text-base font-medium">{titleColumn.render(row)}</div> : null}
+                  </div>
+                  <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
+                    {fields.map((column) => (
+                      <div key={column.key} className="contents">
+                        <dt className="text-muted-foreground">{column.header}</dt>
+                        <dd className="min-w-0 text-right">{column.render(row)}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                  {actionColumn ? (
+                    <div className="mt-3 border-t border-border pt-3 [&>div]:flex-wrap [&_a]:flex-1 [&_button]:flex-1">{actionColumn.render(row)}</div>
+                  ) : null}
+                </div>
+              );
+            })
+          : null}
+      </div>
+
+      <div className="hidden md:block">
       <Table>
         <TableHeader>
           <TableRow>
@@ -233,6 +275,7 @@ export default function DataTable<T>({
             : null}
         </TableBody>
       </Table>
+      </div>
 
       {(onPreviousPage || onNextPage) && (hasPreviousPage || hasNextPage) ? (
         <Pagination>

@@ -82,14 +82,14 @@ export default function BookingsPage() {
         }
       />
 
-      <div className="grid gap-3 rounded-xl border border-border bg-card p-4 shadow-sm md:grid-cols-5">
+      <div className="grid grid-cols-2 gap-2 rounded-xl border border-border bg-card p-3 shadow-sm sm:gap-3 sm:p-4 md:grid-cols-5 [&>*:nth-child(-n+3)]:col-span-2 md:[&>*:nth-child(-n+3)]:col-span-1">
         <Select value={status} onValueChange={setStatus}>
           <SelectTrigger><SelectValue placeholder="Estado" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="ALL">Todos los estados</SelectItem>
-            <SelectItem value="PENDING">PENDING</SelectItem>
-            <SelectItem value="CONFIRMED">CONFIRMED</SelectItem>
-            <SelectItem value="CANCELLED">CANCELLED</SelectItem>
+            <SelectItem value="PENDING">Pendiente</SelectItem>
+            <SelectItem value="CONFIRMED">Confirmada</SelectItem>
+            <SelectItem value="CANCELLED">Cancelada</SelectItem>
           </SelectContent>
         </Select>
         <Select value={property} onValueChange={setProperty}>
@@ -118,7 +118,7 @@ export default function BookingsPage() {
         rows={bookings}
         emptyMessage="No hay reservas para los filtros seleccionados."
         columns={[
-          { key: "id", header: "#", render: (booking) => `#${booking.id}` },
+          { key: "id", header: "#", mobile: "hide", render: (booking) => `#${booking.id}` },
           {
             key: "property",
             header: "Apartamento",
@@ -130,6 +130,7 @@ export default function BookingsPage() {
           },
           {
             key: "client",
+            mobile: "title",
             header: "Cliente",
             render: (booking) => (
               <Link to={`/clients/${booking.client}`} className="font-medium text-primary hover:underline">
@@ -141,11 +142,13 @@ export default function BookingsPage() {
           { key: "checkout", header: "Check-out", render: (booking) => formatDate(booking.check_out), sortValue: (booking) => booking.check_out },
           {
             key: "nights",
+            mobile: "hide",
             header: "Noches",
             render: (booking) => String(getBookingNights(booking)),
           },
           {
             key: "nightly",
+            mobile: "hide",
             header: "Importe/noche",
             render: (booking) => (
               <span className="font-medium">{formatCurrency(getPricePerNight(booking))}</span>
@@ -175,6 +178,7 @@ export default function BookingsPage() {
           },
           {
             key: "pendingPayments",
+            mobile: "hide",
             header: "Pagos pend.",
             render: (booking) => {
               const count = getPendingPaymentsCount(booking);
@@ -187,6 +191,7 @@ export default function BookingsPage() {
           },
           {
             key: "agency",
+            mobile: "hide",
             header: "Agencia",
             render: (booking) => booking.agency_name
               ? <span className="text-xs text-muted-foreground">{booking.agency_name}</span>
@@ -212,9 +217,9 @@ export default function BookingsPage() {
                 >
                   <SelectTrigger className="w-[150px]"><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="PENDING">PENDING</SelectItem>
-                    <SelectItem value="CONFIRMED">CONFIRMED</SelectItem>
-                    <SelectItem value="CANCELLED">CANCELLED</SelectItem>
+                    <SelectItem value="PENDING">Pendiente</SelectItem>
+                    <SelectItem value="CONFIRMED">Confirmada</SelectItem>
+                    <SelectItem value="CANCELLED">Cancelada</SelectItem>
                   </SelectContent>
                 </Select>
                 <Button asChild size="sm" variant="outline">
