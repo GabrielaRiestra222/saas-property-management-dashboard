@@ -40,6 +40,7 @@ const BLOCK_REASONS: Array<{ value: CalendarBlock["reason"]; label: string }> = 
 ];
 
 export default function CalendarPage({ fullscreen = false }: { fullscreen?: boolean }) {
+  const isPhone = typeof window !== "undefined" && window.matchMedia("(max-width: 640px)").matches;
   const navigate = useNavigate();
   const [month, setMonth] = useState(startOfMonth(new Date()));
   const [density, setDensity] = useState<PlannerDensity>("month");
@@ -191,7 +192,7 @@ export default function CalendarPage({ fullscreen = false }: { fullscreen?: bool
       <Button type="button" variant="outline" size="sm" onClick={() => setMonth((current) => addMonths(current, -step))} aria-label="Anterior">
         <ChevronLeft className="size-4" />
       </Button>
-      <p className="min-w-44 text-center text-lg font-semibold capitalize">{rangeLabel}</p>
+      <p className="min-w-32 text-center text-base font-semibold capitalize sm:min-w-44 sm:text-lg">{rangeLabel}</p>
       <Button type="button" variant="outline" size="sm" onClick={() => setMonth((current) => addMonths(current, step))} aria-label="Siguiente">
         <ChevronRight className="size-4" />
       </Button>
@@ -287,7 +288,7 @@ export default function CalendarPage({ fullscreen = false }: { fullscreen?: bool
       onCreateBooking={createBooking}
       onCreateBlocks={createBlocks}
       busy={creatingBlocks}
-      columnMin={fullscreen ? 58 : 92}
+      columnMin={fullscreen ? 58 : isPhone ? 74 : 92}
       fitHeight={fullscreen}
     />
   );
@@ -468,7 +469,7 @@ export default function CalendarPage({ fullscreen = false }: { fullscreen?: bool
         }
       />
 
-      <div className="rounded-lg border border-border bg-card p-4 shadow-sm">
+      <div className="-mx-2 rounded-lg border border-border bg-card p-2 shadow-sm sm:mx-0 sm:p-4">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
           {navigation}
           {status}

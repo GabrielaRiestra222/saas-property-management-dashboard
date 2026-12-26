@@ -384,7 +384,7 @@ export function MultiPlanner({
       <div
         ref={scroller}
         className="overflow-auto rounded-lg border border-border bg-card"
-        style={fitHeight ? { height: "100%" } : { maxHeight: "calc(100vh - 250px)", minHeight: 360 }}
+        style={fitHeight ? { height: "100%" } : { maxHeight: "calc(100svh - 250px)", minHeight: 360 }}
         onPointerMove={onPointerMove}
       >
         <div className="select-none" style={{ minWidth }}>
