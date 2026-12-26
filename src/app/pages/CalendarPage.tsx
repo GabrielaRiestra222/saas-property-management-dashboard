@@ -30,6 +30,7 @@ import {
   type PlannerSelection,
 } from "@/app/components/calendar/MultiPlanner";
 import { FreeGaps } from "@/app/components/calendar/FreeGaps";
+import { Availability } from "@/app/components/calendar/Availability";
 import type { Booking, CalendarBlock } from "@/types";
 
 const BLOCK_REASONS: Array<{ value: CalendarBlock["reason"]; label: string }> = [
@@ -45,7 +46,7 @@ export default function CalendarPage({ fullscreen = false }: { fullscreen?: bool
   const [month, setMonth] = useState(startOfMonth(new Date()));
   const [density, setDensity] = useState<PlannerDensity>("month");
   // «Huecos libres»: solo lo que se puede reservar, desde hoy y los próximos meses.
-  const [view, setView] = useState<"planner" | "gaps">("planner");
+  const [view, setView] = useState<"planner" | "gaps" | "search">(isPhone && !fullscreen ? "search" : "planner");
   const [gapMonths, setGapMonths] = useState(6);
   const today = useMemo(() => startOfDay(new Date()), []);
   const gapsTo = useMemo(() => addMonths(today, gapMonths), [today, gapMonths]);
@@ -164,7 +165,7 @@ export default function CalendarPage({ fullscreen = false }: { fullscreen?: bool
   const selectedProperty = selectedItem ? properties.find((property) => property.id === selectedItem.propertyId) : undefined;
 
   const viewSwitch = (
-    <div className="inline-flex rounded-lg border border-border p-0.5" role="group" aria-label="Tipo de vista">
+    <div className="hidden rounded-lg border border-border p-0.5 sm:inline-flex" role="group" aria-label="Tipo de vista">
       <Button type="button" size="sm" variant={view === "planner" ? "default" : "ghost"} className="h-7 px-3" onClick={() => setView("planner")}>
         Ocupación
       </Button>
@@ -457,7 +458,7 @@ export default function CalendarPage({ fullscreen = false }: { fullscreen?: bool
         subtitle="Todos los apartamentos de un vistazo. Arrastra hacia abajo sobre los días (y hacia los lados para varios pisos) para reservar o bloquear."
         action={
           <div className="flex gap-2">
-            <Button variant="outline" onClick={() => navigate("/planner")}>
+            <Button variant="outline" className="hidden sm:inline-flex" onClick={() => navigate("/planner")}>
               <Maximize2 className="mr-2 size-4" />
               Pantalla completa
             </Button>
@@ -469,6 +470,34 @@ export default function CalendarPage({ fullscreen = false }: { fullscreen?: bool
         }
       />
 
+      {isPhone ? (
+        <div className="grid grid-cols-3 rounded-xl border border-border bg-card p-1 text-sm" role="group" aria-label="Tipo de vista">
+          {([["search", "Buscar fechas"], ["gaps", "Huecos"], ["planner", "Planning"]] as const).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              onClick={() => setView(value)}
+              className={`h-9 rounded-lg ${view === value ? "bg-foreground text-background" : "text-muted-foreground"}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      ) : null}
+
+      {view === "search" ? (
+        <Availability
+          properties={properties}
+          channelById={channelById}
+          onBook={(propertyId, from, checkOut) =>
+            navigate(`/bookings/new?${new URLSearchParams({ apartment: String(propertyId), check_in: format(from, "yyyy-MM-dd"), check_out: format(checkOut, "yyyy-MM-dd") })}`)
+          }
+          onBlock={(propertyId, from, checkOut) => {
+            setBlockValues((current) => ({ ...current, property: String(propertyId), start_date: format(from, "yyyy-MM-dd"), end_date: format(addDays(checkOut, -1), "yyyy-MM-dd") }));
+            setOpen(true);
+          }}
+        />
+      ) : (
       <div className="-mx-2 rounded-lg border border-border bg-card p-2 shadow-sm sm:mx-0 sm:p-4">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
           {navigation}
@@ -480,6 +509,7 @@ export default function CalendarPage({ fullscreen = false }: { fullscreen?: bool
         </div>
         {planner}
       </div>
+      )}
       {dialogs}
     </div>
   );

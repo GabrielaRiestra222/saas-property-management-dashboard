@@ -190,7 +190,7 @@ export const MONTH_COLORS = [
 ];
 const monthColor = (day: Date) => MONTH_COLORS[day.getMonth()];
 
-function mainImage(property: Property) {
+export function mainImage(property: Property) {
   const image = property.images?.find((item) => item.is_main) ?? property.images?.[0];
   return resolveMediaUrl(image?.image || image?.image_url);
 }
