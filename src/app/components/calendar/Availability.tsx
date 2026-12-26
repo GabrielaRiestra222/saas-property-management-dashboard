@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import { addDays, differenceInCalendarDays, eachDayOfInterval, format, max as maxDate, min as minDate, parseISO, startOfDay } from "date-fns";
 import { es } from "date-fns/locale";
-import { CalendarPlus, Check, ChevronDown, Lock, Minus, Plus } from "lucide-react";
+import { CalendarPlus, Check, ChevronDown, Lock, Minus, Plus, Sparkles } from "lucide-react";
 
 import { Button } from "@/app/components/ui/button";
 import { useBookings } from "@/lib/hooks/useBookings";
@@ -12,6 +12,11 @@ import { PLANNER_KINDS, buildPlannerItems, mainImage, shortPropertyName, type Pl
 const KIND_LABEL = Object.fromEntries(PLANNER_KINDS.map((kind) => [kind.key, kind.label])) as Record<string, string>;
 const iso = (date: Date) => format(date, "yyyy-MM-dd");
 const short = (date: Date) => format(date, "d MMM", { locale: es }).replace(".", "");
+/** Entre una estancia y la siguiente queda siempre un día libre para la limpieza. */
+const CLEANING_DAYS = 1;
+const NEEDS_CLEANING = new Set(["DIRECT", "AIRBNB", "BOOKING_COM", "ICAL_RESERVATION", "OWNER_USE"]);
+/** Días que se ven antes y después de las fechas buscadas en la línea de tiempo. */
+const CONTEXT_DAYS = 3;
 const noches = (n: number) => `${n} ${n === 1 ? "noche" : "noches"}`;
 const euros = (value?: string) => {
   const amount = Number(value);
@@ -33,6 +38,8 @@ function tariff(property: Property, nights: number) {
 
 type Result = {
   property: Property;
+  /** Reservas y bloqueos reales que caen en la línea de tiempo (con sus días de contexto). */
+  around: PlannerItem[];
   busy: Array<{ item: PlannerItem; start: Date; end: Date }>;
   free: Array<{ from: Date; to: Date }>;
   freeNights: number;
@@ -63,7 +70,10 @@ export function Availability({ properties, channelById, onBook, onBlock }: Props
   const valid = Boolean(from && to) && end > start;
   const nights = valid ? differenceInCalendarDays(end, start) : 0;
 
-  const range = useMemo(() => ({ date_from: from, date_to: to, page_size: 500 }), [from, to]);
+  const range = useMemo(
+    () => (valid ? { date_from: iso(addDays(start, -CONTEXT_DAYS - 2)), date_to: iso(addDays(end, CONTEXT_DAYS + 2)), page_size: 500 } : { date_from: from, date_to: to, page_size: 500 }),
+    [from, to], // eslint-disable-line react-hooks/exhaustive-deps
+  );
   const bookingsQuery = useBookings(range);
   const blocksQuery = useCalendarBlocks(undefined, range);
   const loading = bookingsQuery.isLoading || blocksQuery.isLoading;
@@ -78,9 +88,15 @@ export function Availability({ properties, channelById, onBook, onBlock }: Props
     return properties
       .filter((property) => (property.max_guests ?? 0) >= guests)
       .map((property) => {
-        const busy = items
-          .filter((item) => item.propertyId === property.id && item.end > start && item.start < end)
-          .map((item) => ({ item, start: maxDate([item.start, start]), end: minDate([item.end, end]) }))
+        const own = items.filter((item) => item.propertyId === property.id);
+        // Cada estancia «ocupa» también un día de limpieza antes y otro después.
+        const busy = own
+          .map((item) => {
+            const pad = NEEDS_CLEANING.has(item.kind) ? CLEANING_DAYS : 0;
+            return { item, start: addDays(item.start, -pad), end: addDays(item.end, pad) };
+          })
+          .filter((interval) => interval.end > start && interval.start < end)
+          .map((interval) => ({ item: interval.item, start: maxDate([interval.start, start]), end: minDate([interval.end, end]) }))
           .sort((a, b) => a.start.getTime() - b.start.getTime());
         const free: Result["free"] = [];
         let cursor = start;
@@ -89,7 +105,8 @@ export function Availability({ properties, channelById, onBook, onBlock }: Props
           if (interval.end > cursor) cursor = interval.end;
         }
         if (cursor < end) free.push({ from: cursor, to: end });
-        return { property, busy, free, freeNights: free.reduce((sum, gap) => sum + differenceInCalendarDays(gap.to, gap.from), 0) };
+        const around = own.filter((item) => item.end > addDays(start, -CONTEXT_DAYS) && item.start < addDays(end, CONTEXT_DAYS));
+        return { property, around, busy, free, freeNights: free.reduce((sum, gap) => sum + differenceInCalendarDays(gap.to, gap.from), 0) };
       });
   }, [properties, items, guests, valid, start.getTime(), end.getTime()]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -197,6 +214,7 @@ export function Availability({ properties, channelById, onBook, onBlock }: Props
                 </button>
               ) : null}
             </div>
+            <p className="mt-2 text-xs opacity-60">Ya se deja 1 día libre para limpieza entre una reserva y otra.</p>
             {tooSmall > 0 ? <p className="mt-2 text-xs opacity-60">No salen {tooSmall} pisos que son para menos de {guests} personas.</p> : null}
           </section>
 
@@ -213,6 +231,7 @@ export function Availability({ properties, channelById, onBook, onBlock }: Props
                 <p className="flex items-center gap-1.5 text-sm font-medium text-emerald-700 dark:text-emerald-400">
                   <Check className="size-4" /> Libre las {noches(nights)}
                 </p>
+                <Timeline start={start} end={end} around={result.around} />
                 <Button className="h-12 w-full text-base" onClick={() => onBook(result.property.id, start, end, guests)}>
                   <CalendarPlus className="mr-2 size-5" /> Reservar del {short(start)} al {short(end)}
                 </Button>
@@ -232,7 +251,7 @@ export function Availability({ properties, channelById, onBook, onBlock }: Props
                   <p className="text-sm font-medium text-amber-700 dark:text-amber-400">
                     Libre {result.freeNights} de {nights} noches
                   </p>
-                  <Nights start={start} end={end} busy={result.busy} />
+                  <Timeline start={start} end={end} around={result.around} />
                   <div className="space-y-2">
                     {result.free.map((gap) => (
                       <Button key={gap.from.toISOString()} variant="outline" className="h-11 w-full justify-between" onClick={() => onBook(result.property.id, gap.from, gap.to, guests)}>
@@ -313,32 +332,80 @@ function ApartmentCard({ result, nights, children }: { result: Result; nights: n
   );
 }
 
-/** Las noches una a una, con su día: con borde verde si está libre, gris y tachada si está ocupada. */
-function Nights({ start, end, busy }: { start: Date; end: Date; busy: Result["busy"] }) {
-  const days = eachDayOfInterval({ start, end: addDays(end, -1) });
-  if (days.length > 31) return null;
+/**
+ * Línea de tiempo del piso: unos días antes y después, tus fechas enmarcadas,
+ * las reservas como barras con el nombre y los días de limpieza marcados.
+ */
+function Timeline({ start, end, around }: { start: Date; end: Date; around: PlannerItem[] }) {
+  const nights = differenceInCalendarDays(end, start);
+  if (nights > 45) return null;
+  const from = addDays(start, -CONTEXT_DAYS);
+  const days = eachDayOfInterval({ start: from, end: addDays(end, CONTEXT_DAYS - 1) });
+  const COL = 30;
+  const col = (date: Date) => differenceInCalendarDays(date, from);
+  const inSearch = (day: Date) => day >= start && day < end;
+  const stays = around.map((item) => ({ item, a: Math.max(0, col(item.start)), b: Math.min(days.length, col(item.end)) })).filter(({ a, b }) => b > a);
+  const cleaning = new Set<number>();
+  for (const { item } of stays) {
+    if (!NEEDS_CLEANING.has(item.kind)) continue;
+    for (const c of [col(item.start) - 1, col(item.end)]) if (c >= 0 && c < days.length) cleaning.add(c);
+  }
+  for (const { a, b } of stays) for (let c = a; c < b; c++) cleaning.delete(c);
+  const searchFrom = col(start);
+
   return (
-    <div>
-      <div className="flex flex-wrap gap-1">
-        {days.map((day) => {
-          const taken = busy.some(({ start: s, end: e }) => day >= s && day < e);
-          return (
-            <span
-              key={day.toISOString()}
-              className={`flex w-10 flex-col items-center rounded-lg border py-1 text-[11px] leading-tight ${
-                taken
-                  ? "border-transparent bg-muted text-muted-foreground line-through"
-                  : "border-emerald-600/40 bg-emerald-50 font-medium text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
-              }`}
-              title={taken ? "Ocupada" : "Libre"}
-            >
-              <span className="text-[10px] uppercase opacity-70">{format(day, "EEEEE", { locale: es })}</span>
-              {format(day, "d")}
+    <div className="-mx-3 border-y border-border bg-background/60 px-3 py-2">
+      <div className="overflow-x-auto [scrollbar-width:none]" ref={(el) => { if (el) el.scrollLeft = Math.max(0, (searchFrom - 1) * COL - 8); }}>
+        <div className="relative" style={{ width: days.length * COL }}>
+          {/* Marco de las fechas buscadas */}
+          <div
+            className="pointer-events-none absolute inset-y-0 rounded-lg border-2 border-foreground"
+            style={{ left: searchFrom * COL, width: nights * COL }}
+          >
+            <span className="absolute -top-px left-1/2 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-full bg-foreground px-2 py-0.5 text-[10px] font-medium text-background">
+              Tus fechas
             </span>
-          );
-        })}
+          </div>
+          {/* Días */}
+          <div className="flex pt-3">
+            {days.map((day, index) => (
+              <div key={day.toISOString()} className={`flex flex-col items-center text-[11px] leading-tight ${inSearch(day) ? "font-semibold" : "text-muted-foreground"}`} style={{ width: COL }}>
+                <span className="text-[9px] uppercase opacity-70">{format(day, "EEEEE", { locale: es })}</span>
+                <span>{format(day, "d")}</span>
+                {day.getDate() === 1 || index === 0 ? <span className="text-[9px] uppercase opacity-70">{format(day, "MMM", { locale: es }).replace(".", "")}</span> : <span className="text-[9px]">&nbsp;</span>}
+              </div>
+            ))}
+          </div>
+          {/* Ocupación */}
+          <div className="relative mb-1 mt-1 h-7">
+            {[...cleaning].map((c) => (
+              <div key={`c${c}`} className="absolute inset-y-0 grid place-items-center rounded-md bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300" style={{ left: c * COL + 2, width: COL - 4 }} title="Día de limpieza">
+                <Sparkles className="size-3.5" />
+              </div>
+            ))}
+            {stays.map(({ item, a, b }) => (
+              <div
+                key={item.key}
+                className="absolute inset-y-0 flex items-center overflow-hidden rounded-md bg-slate-600 px-1.5 text-[11px] font-medium text-white dark:bg-slate-500"
+                style={{ left: a * COL + 2, width: (b - a) * COL - 4 }}
+                title={`${item.label} · ${KIND_LABEL[item.kind] ?? ""}`}
+              >
+                <span className="truncate">{item.label}</span>
+              </div>
+            ))}
+            {stays.length === 0 && cleaning.size === 0 ? (
+              <div className="absolute inset-y-0 grid place-items-center text-[11px] text-emerald-700 dark:text-emerald-400" style={{ left: searchFrom * COL, width: nights * COL }}>
+                Libre
+              </div>
+            ) : null}
+          </div>
+        </div>
       </div>
-      <p className="mt-1.5 text-[11px] text-muted-foreground">Cada casilla es una noche. Borde verde: libre. Gris y tachada: ocupada.</p>
+      <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+        <span className="inline-flex items-center gap-1"><span className="inline-block h-2.5 w-4 rounded-sm bg-slate-600" /> Reserva</span>
+        <span className="inline-flex items-center gap-1"><Sparkles className="size-3 text-amber-600" /> Limpieza</span>
+        <span className="inline-flex items-center gap-1"><span className="inline-block h-2.5 w-4 rounded-sm border-2 border-foreground" /> Tus fechas</span>
+      </p>
     </div>
   );
 }
