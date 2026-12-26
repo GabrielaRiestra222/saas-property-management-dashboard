@@ -489,8 +489,8 @@ export default function CalendarPage({ fullscreen = false }: { fullscreen?: bool
         <Availability
           properties={properties}
           channelById={channelById}
-          onBook={(propertyId, from, checkOut) =>
-            navigate(`/bookings/new?${new URLSearchParams({ apartment: String(propertyId), check_in: format(from, "yyyy-MM-dd"), check_out: format(checkOut, "yyyy-MM-dd") })}`)
+          onBook={(propertyId, from, checkOut, guests) =>
+            navigate(`/bookings/new?${new URLSearchParams({ apartment: String(propertyId), check_in: format(from, "yyyy-MM-dd"), check_out: format(checkOut, "yyyy-MM-dd"), ...(guests ? { guests: String(guests) } : {}) })}`)
           }
           onBlock={(propertyId, from, checkOut) => {
             setBlockValues((current) => ({ ...current, property: String(propertyId), start_date: format(from, "yyyy-MM-dd"), end_date: format(addDays(checkOut, -1), "yyyy-MM-dd") }));

@@ -60,7 +60,7 @@ export default function NewBookingPage() {
       apartment: searchParams.get("apartment") ?? "",
       check_in: searchParams.get("check_in") ?? "",
       check_out: searchParams.get("check_out") ?? "",
-      num_guests: 1,
+      num_guests: Number(searchParams.get("guests")) || 1,
       client: "",
       first_name: "",
       last_name: "",
