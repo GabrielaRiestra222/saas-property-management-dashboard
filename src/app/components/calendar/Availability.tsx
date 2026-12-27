@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from "react";
-import { addDays, differenceInCalendarDays, eachDayOfInterval, format, max as maxDate, min as minDate, parseISO, startOfDay } from "date-fns";
+import { addDays, addMonths, differenceInCalendarDays, eachDayOfInterval, endOfMonth, endOfWeek, format, isSameMonth, max as maxDate, min as minDate, parseISO, startOfDay, startOfMonth, startOfWeek } from "date-fns";
 import { es } from "date-fns/locale";
-import { CalendarPlus, Check, ChevronDown, Lock, Minus, Plus, Sparkles } from "lucide-react";
+import { ArrowRight, CalendarPlus, Check, ChevronDown, ChevronLeft, ChevronRight, Lock, Minus, Plus, Sparkles } from "lucide-react";
 
 import { Button } from "@/app/components/ui/button";
 import { useBookings } from "@/lib/hooks/useBookings";
@@ -124,31 +124,14 @@ export function Availability({ properties, channelById, onBook, onBlock }: Props
       {/* Paso 1 · fechas y personas */}
       <section className="space-y-3 rounded-2xl border border-border bg-card p-4">
         <h3 className="text-sm font-semibold">1 · ¿Qué fechas buscas?</h3>
-        <div className="grid grid-cols-2 gap-2">
-          <label className="min-w-0 space-y-1">
-            <span className="text-xs text-muted-foreground">Entrada</span>
-            <input
-              type="date"
-              value={from}
-              onChange={(event) => {
-                const value = event.target.value;
-                setFrom(value);
-                if (value && to <= value) setTo(iso(addDays(parseISO(value), nights || 7)));
-              }}
-              className="block h-12 w-full min-w-0 appearance-none rounded-xl border border-border bg-background px-3 text-left text-base [&::-webkit-date-and-time-value]:text-left"
-            />
-          </label>
-          <label className="min-w-0 space-y-1">
-            <span className="text-xs text-muted-foreground">Salida</span>
-            <input
-              type="date"
-              value={to}
-              min={from ? iso(addDays(parseISO(from), 1)) : undefined}
-              onChange={(event) => setTo(event.target.value)}
-              className="block h-12 w-full min-w-0 appearance-none rounded-xl border border-border bg-background px-3 text-left text-base [&::-webkit-date-and-time-value]:text-left"
-            />
-          </label>
-        </div>
+        <DateRangePicker
+          from={from}
+          to={to}
+          onChange={(nextFrom, nextTo) => {
+            setFrom(nextFrom);
+            setTo(nextTo);
+          }}
+        />
         <div className="grid grid-cols-4 gap-1.5 text-sm">
           {([
             ["1 sem.", 7],
@@ -418,6 +401,127 @@ function Timeline({ start, end, around }: { start: Date; end: Date; around: Plan
       <p className="mt-0.5 text-center text-[10px] text-muted-foreground">
         {format(days[0], "d MMM", { locale: es }).replace(".", "")} – {format(days[n - 1], "d MMM", { locale: es }).replace(".", "")} · el recuadro son tus fechas
       </p>
+    </div>
+  );
+}
+
+/**
+ * Selector de fechas a pantalla de móvil: dos casillas grandes (entrada y salida)
+ * y un calendario donde se toca primero el día de entrada y luego el de salida.
+ */
+function DateRangePicker({ from, to, onChange }: { from: string; to: string; onChange: (from: string, to: string) => void }) {
+  const today = startOfDay(new Date());
+  const start = from ? parseISO(from) : today;
+  const end = to ? parseISO(to) : addDays(start, 7);
+  const [picking, setPicking] = useState<"start" | "end" | null>(null);
+  const [month, setMonth] = useState(startOfMonth(start));
+  const nights = differenceInCalendarDays(end, start);
+  const long = (date: Date) => {
+    const text = format(date, "EEE d MMM", { locale: es }).replace(".", "");
+    return text.charAt(0).toUpperCase() + text.slice(1);
+  };
+
+  function open(target: "start" | "end") {
+    if (picking === target) return setPicking(null);
+    setPicking(target);
+    setMonth(startOfMonth(target === "start" ? start : end));
+  }
+
+  function pick(day: Date) {
+    if (picking === "start" || day <= start) {
+      // Nueva entrada: se mantiene la duración y se pide la salida.
+      onChange(iso(day), iso(addDays(day, Math.max(1, nights))));
+      setPicking("end");
+      return;
+    }
+    onChange(from, iso(day));
+    setPicking(null);
+  }
+
+  const weeks = eachDayOfInterval({
+    start: startOfWeek(startOfMonth(month), { weekStartsOn: 1 }),
+    end: endOfWeek(endOfMonth(month), { weekStartsOn: 1 }),
+  });
+
+  const box = (target: "start" | "end") =>
+    `flex min-w-0 flex-1 flex-col items-start rounded-xl border px-3 py-2 text-left transition ${
+      picking === target ? "border-foreground ring-2 ring-foreground/15" : "border-border"
+    }`;
+
+  return (
+    <div className="space-y-2">
+      <div className="flex items-stretch gap-2">
+        <button type="button" onClick={() => open("start")} className={box("start")}>
+          <span className="text-[11px] text-muted-foreground">Entrada</span>
+          <span className="truncate text-base font-semibold">{long(start)}</span>
+        </button>
+        <div className="flex shrink-0 flex-col items-center justify-center text-[11px] text-muted-foreground">
+          <ArrowRight className="size-4" />
+          {nights > 0 ? <span className="tabular-nums">{nights} n.</span> : null}
+        </div>
+        <button type="button" onClick={() => open("end")} className={box("end")}>
+          <span className="text-[11px] text-muted-foreground">Salida</span>
+          <span className="truncate text-base font-semibold">{long(end)}</span>
+        </button>
+      </div>
+
+      {picking ? (
+        <div className="rounded-xl border border-border bg-background p-2">
+          <p className="pb-1 text-center text-sm font-medium">
+            {picking === "start" ? "Toca el día de entrada" : "Ahora toca el día de salida"}
+          </p>
+          <div className="flex items-center justify-between px-1">
+            <button
+              type="button"
+              aria-label="Mes anterior"
+              disabled={month <= startOfMonth(today)}
+              onClick={() => setMonth((m) => addMonths(m, -1))}
+              className="grid size-10 place-items-center rounded-full disabled:opacity-30"
+            >
+              <ChevronLeft className="size-5" />
+            </button>
+            <span className="text-sm font-semibold capitalize">{format(month, "MMMM yyyy", { locale: es })}</span>
+            <button type="button" aria-label="Mes siguiente" onClick={() => setMonth((m) => addMonths(m, 1))} className="grid size-10 place-items-center rounded-full">
+              <ChevronRight className="size-5" />
+            </button>
+          </div>
+          <div className="grid grid-cols-7 text-center text-[11px] uppercase text-muted-foreground">
+            {["L", "M", "X", "J", "V", "S", "D"].map((d) => (
+              <span key={d} className="py-1">{d}</span>
+            ))}
+          </div>
+          <div className="grid grid-cols-7">
+            {weeks.map((day) => {
+              const outside = !isSameMonth(day, month);
+              const past = day < today;
+              const isStart = day.getTime() === start.getTime();
+              const isEnd = day.getTime() === end.getTime();
+              const between = day > start && day < end;
+              if (outside) return <span key={day.toISOString()} />;
+              return (
+                <div
+                  key={day.toISOString()}
+                  className={`py-0.5 ${between ? "bg-foreground/10" : ""} ${isStart && nights > 0 ? "rounded-l-full bg-foreground/10" : ""} ${isEnd ? "rounded-r-full bg-foreground/10" : ""}`}
+                >
+                  <button
+                    type="button"
+                    disabled={past}
+                    onClick={() => pick(day)}
+                    className={`mx-auto grid size-10 place-items-center rounded-full text-sm tabular-nums disabled:text-muted-foreground/40 ${
+                      isStart || isEnd ? "bg-foreground font-semibold text-background" : ""
+                    } ${day.getTime() === today.getTime() && !isStart && !isEnd ? "underline underline-offset-4" : ""}`}
+                  >
+                    {format(day, "d")}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+          <button type="button" onClick={() => setPicking(null)} className="mt-1 w-full py-2 text-sm text-muted-foreground">
+            Listo
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }
