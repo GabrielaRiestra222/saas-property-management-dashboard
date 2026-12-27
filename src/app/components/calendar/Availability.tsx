@@ -125,7 +125,7 @@ export function Availability({ properties, channelById, onBook, onBlock }: Props
       <section className="space-y-3 rounded-2xl border border-border bg-card p-4">
         <h3 className="text-sm font-semibold">1 · ¿Qué fechas buscas?</h3>
         <div className="grid grid-cols-2 gap-2">
-          <label className="space-y-1">
+          <label className="min-w-0 space-y-1">
             <span className="text-xs text-muted-foreground">Entrada</span>
             <input
               type="date"
@@ -135,22 +135,21 @@ export function Availability({ properties, channelById, onBook, onBlock }: Props
                 setFrom(value);
                 if (value && to <= value) setTo(iso(addDays(parseISO(value), nights || 7)));
               }}
-              className="h-12 w-full rounded-xl border border-border bg-background px-3 text-base"
+              className="block h-12 w-full min-w-0 appearance-none rounded-xl border border-border bg-background px-3 text-left text-base [&::-webkit-date-and-time-value]:text-left"
             />
           </label>
-          <label className="space-y-1">
+          <label className="min-w-0 space-y-1">
             <span className="text-xs text-muted-foreground">Salida</span>
             <input
               type="date"
               value={to}
               min={from ? iso(addDays(parseISO(from), 1)) : undefined}
               onChange={(event) => setTo(event.target.value)}
-              className="h-12 w-full rounded-xl border border-border bg-background px-3 text-base"
+              className="block h-12 w-full min-w-0 appearance-none rounded-xl border border-border bg-background px-3 text-left text-base [&::-webkit-date-and-time-value]:text-left"
             />
           </label>
         </div>
-        <div className="flex flex-wrap gap-1.5 text-sm">
-          <span className="self-center pr-1 text-xs text-muted-foreground">Estancia:</span>
+        <div className="grid grid-cols-4 gap-1.5 text-sm">
           {([
             ["1 sem.", 7],
             ["15 días", 15],
@@ -161,7 +160,7 @@ export function Availability({ properties, channelById, onBook, onBlock }: Props
               key={label}
               type="button"
               onClick={() => setStay(days)}
-              className={`rounded-full border px-3 py-1.5 ${nights === days ? "border-foreground bg-foreground text-background" : "border-border"}`}
+              className={`h-9 whitespace-nowrap rounded-full border px-1 ${nights === days ? "border-foreground bg-foreground text-background" : "border-border"}`}
             >
               {label}
             </button>
@@ -198,7 +197,7 @@ export function Availability({ properties, channelById, onBook, onBlock }: Props
             <div className="mt-3 flex flex-wrap gap-2 text-xs">
               {partly.length ? (
                 <button type="button" onClick={() => partialRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })} className="rounded-full bg-background/15 px-3 py-1.5">
-                  {partly.length} libres solo unas noches ↓
+                  {partly.length} libre{partly.length === 1 ? "" : "s"} a medias ↓
                 </button>
               ) : null}
               {taken.length ? (
@@ -210,17 +209,20 @@ export function Availability({ properties, channelById, onBook, onBlock }: Props
                   }}
                   className="rounded-full bg-background/15 px-3 py-1.5"
                 >
-                  {taken.length} ocupados ↓
+                  {taken.length} ocupado{taken.length === 1 ? "" : "s"} ↓
                 </button>
               ) : null}
             </div>
-            <p className="mt-2 text-xs opacity-60">Ya se deja 1 día libre para limpieza entre una reserva y otra.</p>
+            <p className="mt-2 text-xs opacity-60">Ya cuenta 1 día de limpieza entre reservas.</p>
             {tooSmall > 0 ? <p className="mt-2 text-xs opacity-60">No salen {tooSmall} pisos que son para menos de {guests} personas.</p> : null}
           </section>
 
           {/* Paso 2 · libres enteros */}
           <section className="space-y-3">
-            <h3 className="text-sm font-semibold">2 · Elige piso y pulsa «Reservar»</h3>
+            <div className="space-y-1.5">
+              <h3 className="text-sm font-semibold">2 · Elige piso y pulsa «Reservar»</h3>
+              <Legend />
+            </div>
             {fullyFree.length === 0 ? (
               <p className="rounded-2xl border border-dashed border-border px-4 py-5 text-center text-sm text-muted-foreground">
                 Ninguno está libre todas las noches. Mira abajo los que están libres una parte, o prueba otras fechas.
@@ -228,16 +230,21 @@ export function Availability({ properties, channelById, onBook, onBlock }: Props
             ) : null}
             {fullyFree.map((result) => (
               <ApartmentCard key={result.property.id} result={result} nights={nights}>
-                <p className="flex items-center gap-1.5 text-sm font-medium text-emerald-700 dark:text-emerald-400">
-                  <Check className="size-4" /> Libre las {noches(nights)}
-                </p>
-                <Timeline start={start} end={end} around={result.around} />
-                <Button className="h-12 w-full text-base" onClick={() => onBook(result.property.id, start, end, guests)}>
-                  <CalendarPlus className="mr-2 size-5" /> Reservar del {short(start)} al {short(end)}
-                </Button>
-                <button type="button" onClick={() => onBlock(result.property.id, start, end)} className="flex w-full items-center justify-center gap-1.5 py-1 text-xs text-muted-foreground">
-                  <Lock className="size-3.5" /> o bloquear estas fechas (sin huésped)
-                </button>
+                {result.around.length ? (
+                  <Timeline start={start} end={end} around={result.around} />
+                ) : (
+                  <p className="flex items-center gap-1.5 text-sm font-medium text-emerald-700 dark:text-emerald-400">
+                    <Check className="size-4" /> Libre las {noches(nights)}, sin reservas cerca
+                  </p>
+                )}
+                <div className="flex gap-2">
+                  <Button className="h-11 min-w-0 flex-1 text-[15px]" onClick={() => onBook(result.property.id, start, end, guests)}>
+                    <CalendarPlus className="mr-1.5 size-4 shrink-0" /> <span className="truncate">Reservar {short(start)} – {short(end)}</span>
+                  </Button>
+                  <Button variant="outline" className="h-11 shrink-0 px-3" aria-label="Bloquear estas fechas sin huésped" title="Bloquear sin huésped" onClick={() => onBlock(result.property.id, start, end)}>
+                    <Lock className="size-4" />
+                  </Button>
+                </div>
               </ApartmentCard>
             ))}
           </section>
@@ -247,15 +254,17 @@ export function Availability({ properties, channelById, onBook, onBlock }: Props
             <section ref={partialRef} className="scroll-mt-20 space-y-3">
               <h3 className="text-sm font-semibold">Libres solo algunas noches</h3>
               {partly.map((result) => (
-                <ApartmentCard key={result.property.id} result={result} nights={nights}>
-                  <p className="text-sm font-medium text-amber-700 dark:text-amber-400">
-                    Libre {result.freeNights} de {nights} noches
-                  </p>
+                <ApartmentCard
+                  key={result.property.id}
+                  result={result}
+                  nights={nights}
+                  badge={<span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-300">{result.freeNights}/{nights} noches</span>}
+                >
                   <Timeline start={start} end={end} around={result.around} />
                   <div className="space-y-2">
                     {result.free.map((gap) => (
                       <Button key={gap.from.toISOString()} variant="outline" className="h-11 w-full justify-between" onClick={() => onBook(result.property.id, gap.from, gap.to, guests)}>
-                        <span>Reservar del {short(gap.from)} al {short(gap.to)}</span>
+                        <span className="flex items-center gap-1.5"><CalendarPlus className="size-4" /> Reservar {short(gap.from)} – {short(gap.to)}</span>
                         <span className="text-xs text-muted-foreground">{noches(differenceInCalendarDays(gap.to, gap.from))}</span>
                       </Button>
                     ))}
@@ -263,8 +272,7 @@ export function Availability({ properties, channelById, onBook, onBlock }: Props
                   <ul className="space-y-0.5 text-xs text-muted-foreground">
                     {result.busy.map(({ item }) => (
                       <li key={item.key}>
-                        Ocupado del {short(item.start)} al {short(item.end)} · {item.label}
-                        {KIND_LABEL[item.kind] && KIND_LABEL[item.kind] !== item.label ? ` (${KIND_LABEL[item.kind]})` : ""}
+                        Ocupado {short(item.start)} – {short(item.end)} · {item.label}
                       </li>
                     ))}
                   </ul>
@@ -310,7 +318,7 @@ export function Availability({ properties, channelById, onBook, onBlock }: Props
 }
 
 /** Ficha del piso: foto, nombre, capacidad y tarifa para esa duración. */
-function ApartmentCard({ result, nights, children }: { result: Result; nights: number; children: React.ReactNode }) {
+function ApartmentCard({ result, nights, badge, children }: { result: Result; nights: number; badge?: React.ReactNode; children: React.ReactNode }) {
   const { property } = result;
   const names = shortPropertyName(property);
   const image = mainImage(property);
@@ -318,9 +326,12 @@ function ApartmentCard({ result, nights, children }: { result: Result; nights: n
   return (
     <article className="space-y-3 rounded-2xl border border-border bg-card p-3">
       <div className="flex items-center gap-3">
-        {image ? <img src={image} alt="" className="size-16 shrink-0 rounded-xl object-cover" loading="lazy" /> : null}
+        {image ? <img src={image} alt="" className="size-14 shrink-0 rounded-xl object-cover" loading="lazy" /> : null}
         <div className="min-w-0 flex-1">
-          <p className="truncate text-base font-semibold">{property.title}</p>
+          <div className="flex items-start justify-between gap-2">
+            <p className="min-w-0 truncate text-[15px] font-semibold">{property.title}</p>
+            {badge}
+          </div>
           <p className="truncate text-xs text-muted-foreground">
             {names.unit} · {names.building} · hasta {property.max_guests} pers.
           </p>
@@ -332,79 +343,80 @@ function ApartmentCard({ result, nights, children }: { result: Result; nights: n
   );
 }
 
+/** Leyenda única de la línea de tiempo (se muestra una vez, no en cada piso). */
+function Legend() {
+  return (
+    <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+      <span className="inline-flex items-center gap-1"><span className="inline-block h-2.5 w-4 rounded-sm bg-slate-600" /> Reserva</span>
+      <span className="inline-flex items-center gap-1"><Sparkles className="size-3 text-amber-600" /> Limpieza</span>
+      <span className="inline-flex items-center gap-1"><span className="inline-block h-2.5 w-4 rounded-sm border-2 border-foreground" /> Tus fechas</span>
+    </p>
+  );
+}
+
 /**
  * Línea de tiempo del piso: unos días antes y después, tus fechas enmarcadas,
  * las reservas como barras con el nombre y los días de limpieza marcados.
+ * Cabe entera en el ancho del móvil (sin scroll) hasta ~3 semanas.
  */
 function Timeline({ start, end, around }: { start: Date; end: Date; around: PlannerItem[] }) {
   const nights = differenceInCalendarDays(end, start);
   if (nights > 45) return null;
-  const from = addDays(start, -CONTEXT_DAYS);
-  const days = eachDayOfInterval({ start: from, end: addDays(end, CONTEXT_DAYS - 1) });
-  const COL = 30;
+  const context = nights > 14 ? 1 : nights > 9 ? 2 : CONTEXT_DAYS;
+  const from = addDays(start, -context);
+  const days = eachDayOfInterval({ start: from, end: addDays(end, context - 1) });
+  const n = days.length;
+  const fits = n <= 22;
+  const pct = (c: number) => `${(c / n) * 100}%`;
   const col = (date: Date) => differenceInCalendarDays(date, from);
   const inSearch = (day: Date) => day >= start && day < end;
-  const stays = around.map((item) => ({ item, a: Math.max(0, col(item.start)), b: Math.min(days.length, col(item.end)) })).filter(({ a, b }) => b > a);
+  const stays = around.map((item) => ({ item, a: Math.max(0, col(item.start)), b: Math.min(n, col(item.end)) })).filter(({ a, b }) => b > a);
   const cleaning = new Set<number>();
   for (const { item } of stays) {
     if (!NEEDS_CLEANING.has(item.kind)) continue;
-    for (const c of [col(item.start) - 1, col(item.end)]) if (c >= 0 && c < days.length) cleaning.add(c);
+    for (const c of [col(item.start) - 1, col(item.end)]) if (c >= 0 && c < n) cleaning.add(c);
   }
   for (const { a, b } of stays) for (let c = a; c < b; c++) cleaning.delete(c);
   const searchFrom = col(start);
+  const showDay = (index: number) => n <= 16 || inSearch(days[index]) ? true : index % 2 === 0;
 
   return (
-    <div className="-mx-3 border-y border-border bg-background/60 px-3 py-2">
-      <div className="overflow-x-auto [scrollbar-width:none]" ref={(el) => { if (el) el.scrollLeft = Math.max(0, (searchFrom - 1) * COL - 8); }}>
-        <div className="relative" style={{ width: days.length * COL }}>
-          {/* Marco de las fechas buscadas */}
-          <div
-            className="pointer-events-none absolute inset-y-0 rounded-lg border-2 border-foreground"
-            style={{ left: searchFrom * COL, width: nights * COL }}
-          >
-            <span className="absolute -top-px left-1/2 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-full bg-foreground px-2 py-0.5 text-[10px] font-medium text-background">
-              Tus fechas
-            </span>
-          </div>
-          {/* Días */}
-          <div className="flex pt-3">
-            {days.map((day, index) => (
-              <div key={day.toISOString()} className={`flex flex-col items-center text-[11px] leading-tight ${inSearch(day) ? "font-semibold" : "text-muted-foreground"}`} style={{ width: COL }}>
-                <span className="text-[9px] uppercase opacity-70">{format(day, "EEEEE", { locale: es })}</span>
-                <span>{format(day, "d")}</span>
-                {day.getDate() === 1 || index === 0 ? <span className="text-[9px] uppercase opacity-70">{format(day, "MMM", { locale: es }).replace(".", "")}</span> : <span className="text-[9px]">&nbsp;</span>}
+    <div className={fits ? "" : "-mx-3 overflow-x-auto px-3 [scrollbar-width:none]"}>
+      <div className="relative" style={fits ? undefined : { width: n * 24 }}>
+        {/* Fondo y marco de las fechas buscadas */}
+        <div
+          className="pointer-events-none absolute bottom-0 top-0 rounded-lg border-2 border-foreground bg-foreground/[0.04]"
+          style={{ left: pct(searchFrom), width: pct(nights) }}
+        />
+        {/* Días */}
+        <div className="grid pt-1" style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}>
+          {days.map((day, index) => (
+            <div key={day.toISOString()} className={`flex flex-col items-center text-[11px] leading-tight tabular-nums ${inSearch(day) ? "font-semibold" : "text-muted-foreground/70"}`}>
+              <span className="text-[9px] uppercase opacity-70">{format(day, "EEEEE", { locale: es })}</span>
+              <span>{showDay(index) ? format(day, "d") : "·"}</span>
+            </div>
+          ))}
+        </div>
+        {/* Ocupación */}
+        <div className="relative mx-0 mb-1 mt-1 h-7">
+          {[...cleaning].map((c) => (
+            <div key={`c${c}`} className="absolute inset-y-0 grid place-items-center px-px" style={{ left: pct(c), width: pct(1) }} title="Día de limpieza">
+              <div className="grid h-full w-full place-items-center rounded-md bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300">
+                <Sparkles className="size-3" />
               </div>
-            ))}
-          </div>
-          {/* Ocupación */}
-          <div className="relative mb-1 mt-1 h-7">
-            {[...cleaning].map((c) => (
-              <div key={`c${c}`} className="absolute inset-y-0 grid place-items-center rounded-md bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300" style={{ left: c * COL + 2, width: COL - 4 }} title="Día de limpieza">
-                <Sparkles className="size-3.5" />
+            </div>
+          ))}
+          {stays.map(({ item, a, b }) => (
+            <div key={item.key} className="absolute inset-y-0 px-px" style={{ left: pct(a), width: pct(b - a) }} title={`${item.label} · ${KIND_LABEL[item.kind] ?? ""}`}>
+              <div className="flex h-full items-center overflow-hidden rounded-md bg-slate-600 px-1.5 text-[10px] font-medium text-white dark:bg-slate-500">
+                <span className="truncate">{b - a >= 3 ? item.label : ""}</span>
               </div>
-            ))}
-            {stays.map(({ item, a, b }) => (
-              <div
-                key={item.key}
-                className="absolute inset-y-0 flex items-center overflow-hidden rounded-md bg-slate-600 px-1.5 text-[11px] font-medium text-white dark:bg-slate-500"
-                style={{ left: a * COL + 2, width: (b - a) * COL - 4 }}
-                title={`${item.label} · ${KIND_LABEL[item.kind] ?? ""}`}
-              >
-                <span className="truncate">{item.label}</span>
-              </div>
-            ))}
-            {stays.length === 0 && cleaning.size === 0 ? (
-              <div className="absolute inset-y-0 grid place-items-center text-[11px] text-emerald-700 dark:text-emerald-400" style={{ left: searchFrom * COL, width: nights * COL }}>
-                Libre
-              </div>
-            ) : null}
-          </div>
+            </div>
+          ))}
         </div>
       </div>
-      <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
-        <span className="inline-flex items-center gap-1"><span className="inline-block h-2.5 w-4 rounded-sm bg-slate-600" /> Reserva</span>
-        <span className="inline-flex items-center gap-1"><Sparkles className="size-3 text-amber-600" /> Limpieza</span>
-        <span className="inline-flex items-center gap-1"><span className="inline-block h-2.5 w-4 rounded-sm border-2 border-foreground" /> Tus fechas</span>
+      <p className="mt-0.5 text-center text-[10px] text-muted-foreground">
+        {format(days[0], "d MMM", { locale: es }).replace(".", "")} – {format(days[n - 1], "d MMM", { locale: es }).replace(".", "")} · el recuadro son tus fechas
       </p>
     </div>
   );
